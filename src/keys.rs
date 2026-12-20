@@ -1,0 +1,113 @@
+//! Key combos such as "ctrl+alt+f". Matching is exact on the modifiers, so Ctrl+Alt+Shift+F
+//! does not fire Ctrl+Alt+F.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Combo {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub vk: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mods {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+impl Combo {
+    pub const fn new(ctrl: bool, alt: bool, shift: bool, vk: u32) -> Self {
+        Self { ctrl, alt, shift, vk }
+    }
+
+    pub fn parse(s: &str) -> Option<Combo> {
+        let mut c = Combo { ctrl: false, alt: false, shift: false, vk: 0 };
+        for part in s.split('+').map(|p| p.trim().to_ascii_lowercase()) {
+            match part.as_str() {
+                "ctrl" | "control" => c.ctrl = true,
+                "alt" => c.alt = true,
+                "shift" => c.shift = true,
+                "" => return None,
+                key => c.vk = vk_of(key)?,
+            }
+        }
+        (c.vk != 0).then_some(c)
+    }
+
+    pub fn matches(&self, vk: u32, m: Mods) -> bool {
+        self.vk == vk && self.ctrl == m.ctrl && self.alt == m.alt && self.shift == m.shift
+    }
+}
+
+fn vk_of(name: &str) -> Option<u32> {
+    let b = name.as_bytes();
+    if b.len() == 1 && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit()) {
+        return Some(b[0].to_ascii_uppercase() as u32);
+    }
+    if let Some(n) = name.strip_prefix('f') {
+        if let Ok(n) = n.parse::<u32>() {
+            if (1..=24).contains(&n) {
+                return Some(0x6F + n);
+            }
+        }
+    }
+    Some(match name {
+        "enter" | "return" => 0x0D,
+        "space" => 0x20,
+        "tab" => 0x09,
+        "esc" | "escape" => 0x1B,
+        "insert" => 0x2D,
+        "delete" => 0x2E,
+        "home" => 0x24,
+        "end" => 0x23,
+        "pageup" => 0x21,
+        "pagedown" => 0x22,
+        "left" => 0x25,
+        "up" => 0x26,
+        "right" => 0x27,
+        "down" => 0x28,
+        "comma" | "," => 0xBC,
+        "period" | "." => 0xBE,
+        "num*" => 0x6A,
+        "num+" => 0x6B,
+        "num-" => 0x6D,
+        "num/" => 0x6F,
+        _ => {
+            let n = name.strip_prefix("num")?.parse::<u32>().ok()?;
+            if n <= 9 { 0x60 + n } else { return None }
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_agreed_defaults() {
+        assert_eq!(Combo::parse("ctrl+alt+d"), Some(Combo::new(true, true, false, b'D' as u32)));
+        assert_eq!(Combo::parse("Ctrl + Alt + F"), Some(Combo::new(true, true, false, b'F' as u32)));
+        assert_eq!(Combo::parse("f3"), Some(Combo::new(false, false, false, 0x72)));
+        assert_eq!(Combo::parse("c"), Some(Combo::new(false, false, false, b'C' as u32)));
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert_eq!(Combo::parse(""), None);
+        assert_eq!(Combo::parse("ctrl+"), None);
+        assert_eq!(Combo::parse("ctrl+alt"), None);
+        assert_eq!(Combo::parse("f99"), None);
+        assert_eq!(Combo::parse("hyper+x"), None);
+    }
+
+    #[test]
+    fn modifiers_must_match_exactly() {
+        let c = Combo::parse("ctrl+alt+f").unwrap();
+        let on = Mods { ctrl: true, alt: true, shift: false };
+        assert!(c.matches(b'F' as u32, on));
+        assert!(!c.matches(b'F' as u32, Mods { shift: true, ..on }));
+        assert!(!c.matches(b'F' as u32, Mods::default()));
+        assert!(!c.matches(b'G' as u32, on));
+    }
+}

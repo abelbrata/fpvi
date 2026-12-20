@@ -1,0 +1,33 @@
+[package]
+name = "fpvi"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+description = "FPV drone simulator mod: radio transmitter / DJI remote over USB, acro flight model, FPV camera"
+
+[lib]
+name = "fpvi"
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Media",
+    "Win32_Security",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"   # the script loop catches a panic and lands the drone instead of crashing the game
+strip = true

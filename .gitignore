@@ -1,0 +1,6 @@
+/target
+*.log
+/dist/
+/third_party/libfpv-upstream/
+/third_party/*.log
+/.claude/

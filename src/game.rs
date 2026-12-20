@@ -1,0 +1,978 @@
+//! A flight: launch, the per-frame tick, camera, streaming focus, HUD and landing.
+//! Everything here runs on the script fiber (natives are only legal there).
+
+use crate::config::Config;
+use crate::fpv::{self, Api, Camera, Drone, Frame, RaycastHit};
+use crate::hook::{Entity, Hook};
+use crate::audio;
+use crate::calib::Wizard;
+use crate::input::{self, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
+use crate::rc;
+use crate::menu::{self, Menu};
+use crate::screens;
+use crate::settings;
+use crate::spawn::{self, Ground, Point, Spawn, Stream};
+use crate::ui::{self, Ui};
+use crate::natives as nat;
+use crate::{hook, log};
+use std::ffi::{CStr, c_char, c_void};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
+
+const MAX_FOV: f32 = 130.0;
+
+static API: OnceLock<&'static Api> = OnceLock::new();
+/// The camera view: 0 FPV, 1 chase, 2 line of sight. Kept between flights and edited by the menu.
+static VIEW: AtomicI32 = AtomicI32::new(0);
+/// The extra Betaflight mode range for horizon is written once per session.
+static MODES_SETUP: std::sync::Once = std::sync::Once::new();
+/// The player's ped, ignored by the collision probes (two cells).
+/// Collision probes answered since the last frame, and the time they took (nanoseconds).
+static PROBE_N: AtomicU32 = AtomicU32::new(0);
+static PROBE_NS: AtomicU64 = AtomicU64::new(0);
+static IGNORE_A: AtomicU64 = AtomicU64::new(0);
+static IGNORE_B: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    Fpv,
+    Chase,
+    Los,
+}
+
+struct Flight {
+    drone: *mut Drone,
+    cam: i32,
+    ped: Entity,
+    spawn_pos: [f32; 3],
+    spawn_rot: [f32; 4],
+    view: View,
+    frame: Box<Frame>,
+    first_sim: Option<f64>,
+    cam_shown: bool,
+    last: Instant,
+    /// Smoothed frames per second, and the last frame's collision probes and their cost.
+    fps: f32,
+    probes: u32,
+    probe_ms: f32,
+}
+
+// SAFETY: the drone pointer is only used on the script fiber; libfpv itself is thread safe.
+unsafe impl Send for Flight {}
+
+static FLIGHT: Mutex<Option<Flight>> = Mutex::new(None);
+
+pub struct Game {
+    pub cfg: Arc<Config>,
+    pub mod_dir: std::path::PathBuf,
+    /// The radio wizard, while it runs.
+    pub wizard: Mutex<Option<WizardState>>,
+    /// The menu, while it is open.
+    pub menu: Mutex<Option<Menu>>,
+    /// The radio the menu shows live, and when it was last looked for.
+    pub menu_radio: Mutex<MenuRadio>,
+    /// The saved start point and whether it is used.
+    pub spawn: Mutex<Spawn>,
+    /// Something that waits for the map to load around a far point.
+    pub pending: Mutex<Option<Pending>>,
+}
+
+/// What the menu needs to draw the radio: the device and how it is mapped.
+#[derive(Default)]
+pub struct MenuRadio {
+    pub found: Option<(rc::Device, [rc::Source; rc::CHANNELS], [rc::AxisCfg; rc::AXES])>,
+    pub scanned: Option<Instant>,
+}
+
+/// Work that spans frames because the game must stream the ground in first.
+pub enum Pending {
+    /// Launching from a saved point far from the player.
+    Launch { pt: Point, stream: Stream },
+    /// Turning the map waypoint into a start point (its x, y and the height the game gave).
+    Waypoint { xy: [f32; 2], hint_z: f32, stream: Stream },
+}
+
+pub struct WizardState {
+    w: Wizard,
+    dev: rc::Device,
+    last: Instant,
+    /// How many radios were found when the wizard started or switched, for the Tab hint.
+    count: usize,
+    /// After the wizard saved: the new mapping, shown live as a radio check until Enter or Esc.
+    check: Option<([rc::Source; rc::CHANNELS], [rc::AxisCfg; rc::AXES])>,
+}
+
+unsafe extern "C" fn libfpv_log(_user: *mut c_void, level: i32, msg: *const c_char) {
+    const NAMES: [&str; 4] = ["debug", "info", "warn", "error"];
+    let text = unsafe { CStr::from_ptr(msg) }.to_string_lossy();
+    log::write(&format!("libfpv {}: {text}", NAMES[(level & 3) as usize]));
+}
+
+/// The game's collision for libfpv: one synchronous line probe per ray.
+unsafe extern "C" fn raycast(user: *mut c_void, origin: *const [f32; 3], dir: *const [f32; 3], max: f32, hit: *mut RaycastHit) -> i32 {
+    let t = Instant::now();
+    let r = unsafe { raycast_inner(user, origin, dir, max, hit) };
+    PROBE_N.fetch_add(1, Ordering::Relaxed);
+    PROBE_NS.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    r
+}
+
+unsafe fn raycast_inner(_user: *mut c_void, origin: *const [f32; 3], dir: *const [f32; 3], max: f32, hit: *mut RaycastHit) -> i32 {
+    let Some(h) = hook::get() else { return 0 };
+    let (o, d) = unsafe { (*origin, *dir) };
+    let to = [o[0] + d[0] * max, o[1] + d[1] * max, o[2] + d[2] * max];
+    let ignore = Entity(IGNORE_A.load(Ordering::Relaxed), IGNORE_B.load(Ordering::Relaxed));
+    let Some(p) = nat::line_probe(h, o, to, ignore) else { return 0 };
+    let distance = (p.end[0] - o[0]) * d[0] + (p.end[1] - o[1]) * d[1] + (p.end[2] - o[2]) * d[2];
+    if !(0.0..=max).contains(&distance) {
+        return 0;
+    }
+    let n = p.normal;
+    let len2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    let facing = n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0.0;
+    let normal = if len2 > 0.81 && len2 < 1.21 && facing { n } else { [-d[0], -d[1], -d[2]] };
+    unsafe {
+        (*hit).distance = distance;
+        (*hit).normal = normal;
+        (*hit).material = 0;
+        (*hit).object_id = 0; // everything counts as solid world
+    }
+    1
+}
+
+/// Euler angles (radians, rotation order 2: pitch, roll, heading) of a camera with these axes.
+/// World X east, Y north, Z up. Derived from the way the game builds a scripted camera.
+pub fn basis_to_euler(f: [f32; 3], u: [f32; 3], r: [f32; 3]) -> [f32; 3] {
+    let fz = f[2].clamp(-1.0, 1.0);
+    let pitch = fz.asin();
+    if fz.abs() < 0.9999 {
+        [pitch, (-r[2]).atan2(u[2]), (-f[0]).atan2(f[1])]
+    } else {
+        // straight up or down: roll and heading share an axis, put it all in heading
+        [pitch, 0.0, r[1].atan2(r[0])]
+    }
+}
+
+fn view_of(n: i32) -> View {
+    match n {
+        1 => View::Chase,
+        2 => View::Los,
+        _ => View::Fpv,
+    }
+}
+
+fn view_num(v: View) -> i32 {
+    match v {
+        View::Fpv => 0,
+        View::Chase => 1,
+        View::Los => 2,
+    }
+}
+
+/// Betaflight only has ANGLE on AUX2 high. Horizon gets the middle of the same channel, so
+/// the menu's three modes (acro: low, horizon: middle, angle: high) share one switch.
+fn setup_modes(api: &Api) {
+    MODES_SETUP.call_once(|| match api.cli("aux 6 2 1 1300 1700 0 0\nsave") {
+        Ok(out) => log!("horizon mode range set: {}", out.trim().replace('\n', " | ")),
+        Err(e) => log!("horizon mode range failed, horizon will not work: {e}"),
+    });
+}
+
+impl Game {
+    fn api(&self) -> Option<&'static Api> {
+        API.get().copied()
+    }
+
+    /// Loads and starts libfpv on first use, so a missing DLL never stops the game from starting.
+    fn ensure_api(&self, h: &Hook) -> Option<&'static Api> {
+        if let Some(a) = self.api() {
+            return Some(a);
+        }
+        let path = self.mod_dir.join("libfpv.dll");
+        let api = match Api::load(&path) {
+            Ok(a) => a,
+            Err(e) => {
+                log!("libfpv: {e}");
+                h.notify("FPVI: libfpv.dll is missing or broken, see fpvi.log");
+                return None;
+            }
+        };
+        let api: &'static Api = Box::leak(Box::new(api));
+        let radios = crate::rc::enumerate();
+        let have_radio = crate::rc::pick(&radios, self.cfg.device).is_some();
+        let mut flags = fpv::INIT_NO_LENS_DISTORTION; // no fisheye post-process here: keep the chosen FOV
+        if have_radio {
+            flags |= fpv::INIT_NO_DEVICE_INPUT; // our radio thread feeds the channels
+        }
+        let data = self.mod_dir.join("fpv-data");
+        let _ = std::fs::create_dir_all(&data);
+        if let Err(e) = api.init_zup(&data.to_string_lossy(), flags, Some(libfpv_log)) {
+            log!("{e}");
+            h.notify("FPVI: libfpv failed to start, see fpvi.log");
+            return None;
+        }
+        log!("libfpv {} started (radio found: {have_radio})", api.version());
+        let _ = API.set(api);
+        input::attach_api(api);
+        input::spawn_radio(self.cfg.clone(), api);
+        if self.cfg.fov > 0.0 {
+            unsafe { (api.fpv_camera_set_fov)(self.cfg.fov) };
+        }
+        Some(api)
+    }
+
+    pub fn flying(&self) -> bool {
+        FLIGHT.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    fn launch(&self, h: &Hook) {
+        if self.ensure_api(h).is_none() {
+            return;
+        }
+        let ped = nat::player_ped(h);
+        let p = nat::entity_coords(h, ped);
+        let heading = nat::entity_heading(h, ped);
+        IGNORE_A.store(ped.0, Ordering::Relaxed);
+        IGNORE_B.store(ped.1, Ordering::Relaxed);
+
+        if let Some(pt) = self.spawn.lock().unwrap().chosen() {
+            if spawn::distance(pt.pos, p) > spawn::FAR {
+                // The map around a far start is not loaded: stream it in first, then launch.
+                nat::freeze(h, ped, true);
+                nat::invincible(h, ped, true);
+                *self.pending.lock().unwrap() = Some(Pending::Launch { pt, stream: Stream::new() });
+                BUSY.store(true, Ordering::Release);
+                log!("loading the start point at {:.0} {:.0} {:.0}", pt.pos[0], pt.pos[1], pt.pos[2]);
+                h.notify("FPVI: loading the start point... (Esc cancels)");
+                return;
+            }
+            // Close by: rest it on the ground below the saved height.
+            let z = nat::line_probe(h, [pt.pos[0], pt.pos[1], pt.pos[2] + 1.0], [pt.pos[0], pt.pos[1], pt.pos[2] - 4.0], ped).map_or(pt.pos[2], |g| g.end[2]);
+            return self.start_flight(h, ped, p, [pt.pos[0], pt.pos[1], z], pt.heading);
+        }
+
+        // Two metres in front of the player, resting on whatever is there.
+        let [x, y] = spawn::ahead(p, heading, 2.0);
+        let from = [x, y, p[2] + 1.0];
+        let z = match nat::line_probe(h, from, [x, y, from[2] - 5.0], ped) {
+            Some(hit) => hit.end[2],
+            None => p[2] - 1.0,
+        };
+        self.start_flight(h, ped, p, [x, y, z], heading);
+    }
+
+    /// Creates the drone at `spawn_pos` and switches to its camera.
+    fn start_flight(&self, h: &Hook, ped: Entity, p: [f32; 3], spawn_pos: [f32; 3], heading: f32) {
+        let Some(api) = self.api() else { return };
+        let [x, y, z] = spawn_pos;
+        let spawn_rot = spawn::rotation(heading);
+
+        let mut desc: fpv::DroneDesc = unsafe { std::mem::zeroed() };
+        unsafe { (api.fpv_drone_desc_defaults)(&mut desc) };
+        desc.position = spawn_pos;
+        desc.rotation = spawn_rot;
+        desc.pilot_position = p;
+        let mut drone: *mut Drone = std::ptr::null_mut();
+        let r = unsafe { (api.fpv_drone_create)(&desc, &mut drone) };
+        if r != fpv::OK {
+            log!("fpv_drone_create: {} ({})", api.result_string(r), api.last_error());
+            h.notify("FPVI: the drone could not start, see fpvi.log");
+            return;
+        }
+        unsafe {
+            (api.fpv_world_set_raycast_callback)(Some(raycast), std::ptr::null_mut());
+            (api.fpv_gps_set_home)(std::ptr::null());
+        }
+        nat::freeze(h, ped, true);
+        nat::invincible(h, ped, true);
+        let cam = nat::create_camera(h);
+        *FLIGHT.lock().unwrap() = Some(Flight {
+            drone,
+            cam,
+            ped,
+            spawn_pos,
+            spawn_rot,
+            view: view_of(VIEW.load(Ordering::Relaxed)),
+            frame: Box::new(Frame::zeroed()),
+            first_sim: None,
+            cam_shown: false,
+            last: Instant::now(),
+            fps: 0.0,
+            probes: 0,
+            probe_ms: 0.0,
+        });
+        FLYING.store(true, Ordering::Release);
+        if settings::AUDIO.load(Ordering::Relaxed) {
+            audio::start(api, settings::volume());
+        }
+        setup_modes(api);
+        let mut status = fpv::InputStatus::zeroed();
+        unsafe { (api.fpv_input_get_status)(&mut status) };
+        log!("launched at {:.2} {:.2} {:.2} heading {:.1} deg, cam {cam}, input {} '{}'", x, y, z, heading.to_degrees(), status.source, status.device());
+        h.notify("FPVI: flying. Ctrl+Alt+F lands");
+    }
+
+    /// Ends the flight and gives the player back. Safe to call when nothing flies.
+    pub fn stop(&self, h: &Hook) {
+        let Some(f) = FLIGHT.lock().unwrap().take() else { return };
+        FLYING.store(false, Ordering::Release);
+        nat::render_script_cams(h, false);
+        nat::camera_active(h, f.cam, false);
+        nat::destroy_camera(h, f.cam);
+        nat::clear_focus(h);
+        nat::freeze(h, f.ped, false);
+        nat::invincible(h, f.ped, false);
+        IGNORE_A.store(0, Ordering::Relaxed);
+        IGNORE_B.store(0, Ordering::Relaxed);
+        audio::stop();
+        if let Some(api) = self.api() {
+            unsafe {
+                (api.fpv_world_set_raycast_callback)(None, std::ptr::null_mut());
+                (api.fpv_drone_delete)(f.drone);
+            }
+        }
+        log!("landed");
+    }
+
+    /// The drone back at its start, repaired. The start's ground is streamed in first.
+    fn respawn(&self, h: &Hook, f: &mut Flight) {
+        let Some(api) = self.api() else { return };
+        nat::set_focus(h, f.spawn_pos, [0.0; 3]);
+        nat::request_collision(h, f.spawn_pos);
+        unsafe {
+            (api.fpv_drone_repair)(f.drone);
+            (api.fpv_drone_reset)(f.drone, &f.spawn_pos, &f.spawn_rot);
+        }
+        f.first_sim = None;
+    }
+
+    /// Stop and stand the player where the drone is.
+    fn move_player(&self, h: &Hook, pos: [f32; 3], forward: [f32; 3], ped: Entity) {
+        let down = nat::line_probe(h, [pos[0], pos[1], pos[2] + 0.5], [pos[0], pos[1], pos[2] - 300.0], ped);
+        let z = down.map_or(pos[2], |p| p.end[2]);
+        self.stop(h);
+        nat::set_coords(h, ped, [pos[0], pos[1], z + 1.0]);
+        if forward[0] * forward[0] + forward[1] * forward[1] > 1e-6 {
+            nat::set_heading(h, ped, (-forward[0]).atan2(forward[1]));
+        }
+        log!("player moved to {:.2} {:.2} {:.2}", pos[0], pos[1], z);
+    }
+
+    fn apply_camera(&self, h: &Hook, cam: i32, c: &Camera) {
+        let rot = basis_to_euler(c.forward, c.up, c.right);
+        let fov = c.fov_y_degrees.min(MAX_FOV);
+        nat::camera_place(h, cam, c.position, rot, fov, self.cfg.near_clip);
+    }
+
+    /// Runs the radio wizard for this frame. True while it owns the frame.
+    fn wizard_tick(&self, h: &Hook, actions: u32) -> bool {
+        let mut g = self.wizard.lock().unwrap();
+        if actions & ACT_CALIB != 0 {
+            if g.take().is_some() {
+                WIZARD.store(false, Ordering::Release);
+                h.notify("FPVI: radio setup closed");
+            } else if self.flying() {
+                h.notify("FPVI: land first (Ctrl+Alt+F), then start the radio setup");
+            } else {
+                let devs = rc::enumerate();
+                match rc::pick(&devs, self.cfg.device) {
+                    Some(d) => {
+                        log!("radio setup started on {}", d.label());
+                        *g = Some(WizardState { w: Wizard::new(d), dev: d.clone(), last: Instant::now(), count: devs.len(), check: None });
+                        WIZARD.store(true, Ordering::Release);
+                    }
+                    None => h.notify("FPVI: no radio found. Set it to USB joystick mode and plug it in"),
+                }
+            }
+            return g.is_some();
+        }
+        let Some(st) = g.as_mut() else { return false };
+        h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+        let close = |g: &mut Option<WizardState>, msg: &str| {
+            *g = None;
+            WIZARD.store(false, Ordering::Release);
+            h.notify(msg);
+        };
+        if actions & ACT_CANCEL != 0 {
+            let msg = if st.check.is_some() { "FPVI: radio check closed" } else { "FPVI: radio setup cancelled, nothing changed" };
+            close(&mut g, msg);
+            return false;
+        }
+        let ui = Ui::new(h);
+        if actions & ACT_NEXT_DEVICE != 0 && st.check.is_none() {
+            let devs = rc::enumerate();
+            st.count = devs.len();
+            if devs.len() > 1 {
+                let at = devs.iter().position(|d| d.id == st.dev.id).unwrap_or(0);
+                let next = devs[(at + 1) % devs.len()].clone();
+                log!("radio setup: now using {}", next.label());
+                st.w = Wizard::new(&next);
+                st.dev = next;
+            }
+        }
+        let Some(snap) = rc::read(st.dev.id) else {
+            ui.text("FPVI radio setup: radio not found. Esc to cancel", 0.04, 0.04, 0.026, ui::DANGER, 0);
+            return true;
+        };
+        let now = Instant::now();
+        let dt = (now - st.last).as_secs_f32().min(0.1);
+        st.last = now;
+
+        if let Some((src, cal)) = st.check {
+            if actions & ACT_CONFIRM != 0 {
+                close(&mut g, "FPVI: radio check closed");
+                return false;
+            }
+            screens::draw_radio_check(&ui, &st.dev, &snap, &rc::channels(&snap, &st.dev, &src, &cal));
+            return true;
+        }
+
+        if actions & ACT_CONFIRM != 0 {
+            st.w.confirm(&snap);
+        }
+        st.w.update(&snap, dt);
+        screens::draw_wizard(&ui, &st.w, &st.dev, &snap, st.count);
+        if st.w.finished() {
+            let edits = st.w.results();
+            let mut edits = edits;
+            let devs = rc::enumerate();
+            // Remember the choice only when it is not what automatic picks; otherwise clear an old one.
+            let auto = rc::pick(&devs, None).map(|d| d.id) == Some(st.dev.id);
+            edits.push(("radio.device".to_string(), if auto { "auto".to_string() } else { st.dev.id.to_string() }));
+            match self.save_radio(h, &edits) {
+                Some(map) => st.check = Some(map),
+                None => close(&mut g, "FPVI: radio setup finished without changes"),
+            }
+        }
+        true
+    }
+
+    /// Writes the wizard's findings into fpvi.ini and uses them straight away.
+    fn save_radio(&self, h: &Hook, edits: &[(String, String)]) -> Option<([rc::Source; rc::CHANNELS], [rc::AxisCfg; rc::AXES])> {
+        if edits.is_empty() {
+            h.notify("FPVI: nothing was found, settings unchanged");
+            return None;
+        }
+        let path = self.mod_dir.join("fpvi.ini");
+        let old = std::fs::read_to_string(&path).unwrap_or_else(|_| crate::config::DEFAULT_INI.to_string());
+        let text = crate::config::update_ini(&old, edits);
+        if let Err(e) = std::fs::write(&path, &text) {
+            log!("radio setup: cannot write {}: {e}", path.display());
+            h.notify("FPVI: could not save fpvi.ini, see fpvi.log");
+            return None;
+        }
+        let (cfg, _) = Config::parse(&text);
+        input::set_radio(cfg.sources, cfg.cal);
+        input::set_device(cfg.device);
+        for (k, v) in edits {
+            log!("radio setup: {k} = {v}");
+        }
+        h.notify("FPVI: radio setup saved and active. Check the sticks, then Enter");
+        Some((cfg.sources, cfg.cal))
+    }
+
+    // ---- start point --------------------------------------------------------------------------
+
+    /// Makes the player's position (the drone's, while flying) the start point.
+    fn set_start_here(&self, h: &Hook) {
+        let ped = nat::player_ped(h);
+        let mut fl = FLIGHT.lock().unwrap();
+        let pt = if let Some(f) = fl.as_mut() {
+            let from = f.frame.position;
+            let z = nat::line_probe(h, from, [from[0], from[1], from[2] - 300.0], ped).map_or(from[2], |g| g.end[2]);
+            let heading = spawn::heading_of(f.frame.camera.forward).unwrap_or(nat::entity_heading(h, ped));
+            Point { pos: [from[0], from[1], z], heading }
+        } else {
+            let p = nat::entity_coords(h, ped);
+            let z = nat::line_probe(h, [p[0], p[1], p[2] + 0.5], [p[0], p[1], p[2] - 3.0], ped).map_or(p[2] - 1.0, |g| g.end[2]);
+            Point { pos: [p[0], p[1], z], heading: nat::entity_heading(h, ped) }
+        };
+        if let Some(f) = fl.as_mut() {
+            f.spawn_pos = pt.pos;
+            f.spawn_rot = spawn::rotation(pt.heading);
+        }
+        drop(fl);
+        self.spawn.lock().unwrap().save(pt);
+        log!("start point saved at {:.1} {:.1} {:.1}, heading {:.0} deg", pt.pos[0], pt.pos[1], pt.pos[2], pt.heading.to_degrees());
+        h.notify("FPVI: start point saved. Ctrl+Alt+R resets there");
+        self.save_settings(h);
+    }
+
+    /// Reads the map waypoint and starts turning it into a start point.
+    fn start_at_waypoint(&self, h: &Hook) {
+        match nat::waypoint(h) {
+            Some(w) => {
+                let ped = nat::player_ped(h);
+                IGNORE_A.store(ped.0, Ordering::Relaxed);
+                IGNORE_B.store(ped.1, Ordering::Relaxed);
+                *self.pending.lock().unwrap() = Some(Pending::Waypoint { xy: [w[0], w[1]], hint_z: w[2], stream: Stream::new() });
+                BUSY.store(true, Ordering::Release);
+                log!("waypoint at {:.0} {:.0} (height {:.0})", w[0], w[1], w[2]);
+                h.notify("FPVI: loading the map at the waypoint... (Esc cancels)");
+            }
+            None => h.notify("FPVI: no waypoint. Open the map, place a waypoint, then try again"),
+        }
+    }
+
+    fn cancel_pending(&self, h: &Hook, why: &str) {
+        let Some(p) = self.pending.lock().unwrap().take() else { return };
+        BUSY.store(false, Ordering::Release);
+        nat::clear_focus(h);
+        if let Pending::Launch { .. } = p {
+            let ped = nat::player_ped(h);
+            nat::freeze(h, ped, false);
+            nat::invincible(h, ped, false);
+        }
+        h.notify(why);
+    }
+
+    /// One frame of waiting for the ground to stream in. True while it owns the frame.
+    fn pending_tick(&self, h: &Hook, actions: u32) -> bool {
+        if self.pending.lock().unwrap().is_none() {
+            return false;
+        }
+        h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+        if actions & (ACT_CANCEL | ACT_FLY) != 0 {
+            self.cancel_pending(h, "FPVI: cancelled");
+            return true;
+        }
+        let ped = nat::player_ped(h);
+        let mut g = self.pending.lock().unwrap();
+        let Some(pending) = g.as_mut() else { return false };
+        let dt = 0.016;
+        match pending {
+            Pending::Launch { pt, stream } => {
+                let pos = pt.pos;
+                nat::set_focus(h, [pos[0], pos[1], pos[2] + 2.0], [0.0; 3]);
+                nat::request_collision(h, pos);
+                let hit = nat::line_probe(h, [pos[0], pos[1], pos[2] + 30.0], [pos[0], pos[1], pos[2] - 30.0], ped).map(|g| g.end[2]);
+                let (z, done) = match stream.step(dt, hit) {
+                    Ground::Found(z) => (z, true),
+                    Ground::TimedOut => {
+                        log!("the ground did not load at the start point, using the saved height");
+                        (pos[2], true)
+                    }
+                    Ground::Waiting => (pos[2], false),
+                };
+                if done {
+                    let pt = *pt;
+                    *g = None;
+                    drop(g);
+                    BUSY.store(false, Ordering::Release);
+                    let p = nat::entity_coords(h, ped);
+                    self.start_flight(h, ped, p, [pt.pos[0], pt.pos[1], z], pt.heading);
+                }
+            }
+            Pending::Waypoint { xy, hint_z, stream } => {
+                let [x, y] = *xy;
+                nat::set_focus(h, [x, y, 150.0], [0.0; 3]);
+                nat::request_collision(h, [x, y, 150.0]);
+                let hit = nat::line_probe(h, [x, y, 600.0], [x, y, -50.0], ped).map(|g| g.end[2]);
+                let z = match stream.step(dt, hit) {
+                    Ground::Found(z) => Some(z),
+                    Ground::TimedOut if *hint_z > 1.0 => {
+                        log!("the ground did not load at the waypoint, using its height");
+                        Some(*hint_z)
+                    }
+                    Ground::TimedOut => None,
+                    Ground::Waiting => return true,
+                };
+                *g = None;
+                drop(g);
+                BUSY.store(false, Ordering::Release);
+                nat::clear_focus(h);
+                match z {
+                    Some(z) => {
+                        let heading = nat::entity_heading(h, ped);
+                        self.spawn.lock().unwrap().save(Point { pos: [x, y, z], heading });
+                        log!("start point set to the waypoint: {x:.0} {y:.0} {z:.0}");
+                        h.notify("FPVI: start point set to the waypoint");
+                        if let Some(f) = FLIGHT.lock().unwrap().as_mut() {
+                            f.spawn_pos = [x, y, z];
+                            f.spawn_rot = spawn::rotation(heading);
+                        }
+                        self.save_settings(h);
+                    }
+                    None => h.notify("FPVI: the map did not load at the waypoint, nothing changed"),
+                }
+            }
+        }
+        true
+    }
+
+    // ---- menu ---------------------------------------------------------------------------------
+
+    fn menu_values(&self) -> impl Fn(menu::Id) -> i32 {
+        let view = VIEW.load(Ordering::Relaxed);
+        let start_saved = self.spawn.lock().unwrap().chosen().is_some() as i32;
+        move |id| match id {
+            menu::Id::Mode => settings::mode(),
+            menu::Id::Air => settings::air(),
+            menu::Id::Camera => view,
+            menu::Id::Start => start_saved,
+            menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart => 0,
+            menu::Id::Perf => settings::PERF.load(Ordering::Relaxed) as i32,
+            menu::Id::Volume => (settings::volume() * 10.0).round() as i32,
+            menu::Id::Sound => settings::AUDIO.load(Ordering::Relaxed) as i32,
+            menu::Id::Hud => settings::HUD.load(Ordering::Relaxed) as i32,
+            menu::Id::Sticks => settings::STICKS.load(Ordering::Relaxed) as i32,
+            menu::Id::StickArm => settings::STICK_ARM.load(Ordering::Relaxed) as i32,
+            menu::Id::Radio => 0,
+        }
+    }
+
+    /// Closes the radio wizard and the menu without saving anything new.
+    fn close_overlays(&self) {
+        if self.wizard.lock().unwrap().take().is_some() {
+            log!("radio setup closed by the launch");
+        }
+        WIZARD.store(false, Ordering::Release);
+        if self.menu.lock().unwrap().take().is_some() {
+            log!("menu closed by the launch");
+        }
+        MENU.store(false, Ordering::Release);
+    }
+
+    fn toggle_menu(&self, h: &Hook) {
+        let mut g = self.menu.lock().unwrap();
+        if g.take().is_some() {
+            MENU.store(false, Ordering::Release);
+            drop(g);
+            self.save_settings(h);
+        } else {
+            *g = Some(Menu::new(&self.menu_values()));
+            *self.menu_radio.lock().unwrap() = MenuRadio::default();
+            MENU.store(true, Ordering::Release);
+        }
+    }
+
+    /// The radio, read now. Looked for again once a second while none is found.
+    fn menu_radio_live(&self) -> Option<screens::RadioLive> {
+        let mut g = self.menu_radio.lock().unwrap();
+        if g.found.is_none() && g.scanned.map_or(true, |t| t.elapsed().as_secs_f32() >= 1.0) {
+            g.scanned = Some(Instant::now());
+            g.found = input::live_radio(&self.cfg);
+        }
+        let (dev, src, cal) = g.found.as_ref()?;
+        match rc::read(dev.id) {
+            Some(snap) => {
+                let ch = rc::channels(&snap, dev, src, cal);
+                Some(screens::RadioLive { dev: dev.clone(), snap, ch })
+            }
+            None => {
+                g.found = None; // unplugged: look again
+                None
+            }
+        }
+    }
+
+    /// One frame of the menu: keys in, changes applied, drawing out. Returns the actions that are
+    /// left for the rest of the frame (the menu eats the keys it uses).
+    fn menu_tick(&self, h: &Hook, mut actions: u32) -> u32 {
+        let mut open_radio = false;
+        let mut opened: Vec<menu::Id> = Vec::new();
+        let mut changes: Vec<(menu::Id, i32)> = Vec::new();
+        {
+            let mut g = self.menu.lock().unwrap();
+            let Some(m) = g.as_mut() else { return actions };
+            h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+            if actions & ACT_UP != 0 {
+                m.up();
+            }
+            if actions & ACT_DOWN != 0 {
+                m.down();
+            }
+            let mut events = Vec::new();
+            if actions & ACT_LEFT != 0 {
+                events.push(m.left());
+            }
+            if actions & ACT_RIGHT != 0 {
+                events.push(m.right());
+            }
+            if actions & ACT_CONFIRM != 0 {
+                events.push(m.enter());
+            }
+            for e in events {
+                match e {
+                    menu::Event::Changed(id) => changes.push((id, m.value(id))),
+                    menu::Event::Open(menu::Id::Radio) => open_radio = true,
+                    menu::Event::Open(id) => opened.push(id),
+                    _ => {}
+                }
+            }
+            if actions & ACT_TAB_PREV != 0 {
+                m.tab_by(-1);
+            }
+            if actions & ACT_TAB_NEXT != 0 {
+                m.tab_by(1);
+            }
+            let live = self.menu_radio_live();
+            screens::draw_menu(&Ui::new(h), m, self.flying(), live.as_ref());
+        }
+        for (id, v) in changes {
+            if let Some(v) = self.apply_menu(h, id, v) {
+                if let Some(m) = self.menu.lock().unwrap().as_mut() {
+                    m.set(id, v);
+                }
+            }
+        }
+        for id in opened {
+            match id {
+                menu::Id::SaveHere => self.set_start_here(h),
+                menu::Id::Waypoint => {
+                    self.start_at_waypoint(h);
+                    // the menu closes so the pilot sees the map load
+                    actions |= ACT_CANCEL;
+                }
+                menu::Id::ClearStart => {
+                    self.spawn.lock().unwrap().clear();
+                    if let Some(m) = self.menu.lock().unwrap().as_mut() {
+                        m.set(menu::Id::Start, 0);
+                    }
+                    h.notify("FPVI: saved start forgotten, the drone starts in front of you");
+                }
+                _ => {}
+            }
+        }
+        let close = actions & ACT_CANCEL != 0;
+        actions &= !(ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_MOVE | ACT_PROPS);
+        if open_radio && !self.flying() {
+            actions |= ACT_CALIB;
+        }
+        if close || (open_radio && !self.flying()) {
+            *self.menu.lock().unwrap() = None;
+            MENU.store(false, Ordering::Release);
+            self.save_settings(h);
+        }
+        actions
+    }
+
+    /// Applies one changed value. Returns a value to put back when the change was refused.
+    fn apply_menu(&self, h: &Hook, id: menu::Id, v: i32) -> Option<i32> {
+        use std::sync::atomic::Ordering::Relaxed;
+        match id {
+            menu::Id::Mode => settings::set_mode(v),
+            menu::Id::Air => settings::set_air(v),
+            menu::Id::Camera => {
+                VIEW.store(v, Relaxed);
+                if let Some(f) = FLIGHT.lock().unwrap().as_mut() {
+                    f.view = view_of(v);
+                }
+            }
+            menu::Id::Volume => {
+                settings::set_volume(v as f32 / 10.0);
+                if let Some(api) = self.api() {
+                    audio::set_volume(api, settings::volume());
+                }
+            }
+            menu::Id::Sound => {
+                settings::AUDIO.store(v != 0, Relaxed);
+                if self.flying() {
+                    match (v != 0, self.api()) {
+                        (true, Some(api)) => audio::start(api, settings::volume()),
+                        _ => audio::stop(),
+                    }
+                }
+            }
+            menu::Id::Hud => settings::HUD.store(v != 0, Relaxed),
+            menu::Id::Sticks => settings::STICKS.store(v != 0, Relaxed),
+            menu::Id::StickArm => settings::STICK_ARM.store(v != 0, Relaxed),
+            menu::Id::Start => {
+                let mut sp = self.spawn.lock().unwrap();
+                if v == 1 && sp.saved.is_none() {
+                    h.notify("FPVI: no saved start yet. Use \"Save start here\" or the map waypoint");
+                    return Some(0);
+                }
+                sp.use_saved = v == 1;
+            }
+            menu::Id::Perf => settings::PERF.store(v != 0, Relaxed),
+            menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
+        }
+        None
+    }
+
+    /// Writes the menu's settings into fpvi.ini when it closes, so they survive a restart.
+    fn save_settings(&self, h: &Hook) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let onoff = |b: bool| if b { "1" } else { "0" }.to_string();
+        let mode = ["radio", "acro", "angle", "horizon"][settings::mode().clamp(0, 3) as usize];
+        let air = ["radio", "off", "on"][settings::air().clamp(0, 2) as usize];
+        let edits = vec![
+            ("flight.mode".to_string(), mode.to_string()),
+            ("flight.airmode".to_string(), air.to_string()),
+            ("view.hud".to_string(), onoff(settings::HUD.load(Relaxed))),
+            ("view.sticks".to_string(), onoff(settings::STICKS.load(Relaxed))),
+            ("audio.enabled".to_string(), onoff(settings::AUDIO.load(Relaxed))),
+            ("audio.volume".to_string(), format!("{:.1}", settings::volume())),
+            ("radio.stick_arm".to_string(), onoff(settings::STICK_ARM.load(Relaxed))),
+            ("view.perf".to_string(), onoff(settings::PERF.load(Relaxed))),
+        ];
+        let mut edits = edits;
+        edits.extend(self.spawn.lock().unwrap().edits());
+        let path = self.mod_dir.join("fpvi.ini");
+        let old = std::fs::read_to_string(&path).unwrap_or_else(|_| crate::config::DEFAULT_INI.to_string());
+        let new = crate::config::update_ini(&old, &edits);
+        if new != old {
+            if let Err(e) = std::fs::write(&path, new) {
+                log!("cannot save settings to {}: {e}", path.display());
+                h.notify("FPVI: could not save fpvi.ini, see fpvi.log");
+            }
+        }
+    }
+
+    pub fn tick(&self, h: &Hook) {
+        let mut actions = input::take_actions();
+        if actions != 0 {
+            log!("keys: actions {actions:#06x}, flying {}, menu {}, wizard {}", self.flying(), MENU.load(Ordering::Relaxed), WIZARD.load(Ordering::Relaxed));
+        }
+        if actions & ACT_MENU != 0 && !WIZARD.load(Ordering::Relaxed) {
+            self.toggle_menu(h);
+        }
+        actions = self.menu_tick(h, actions);
+        if actions & ACT_SETSTART != 0 {
+            self.set_start_here(h);
+        }
+        if self.pending_tick(h, actions) {
+            return;
+        }
+        if actions & ACT_FLY != 0 {
+            if self.pending.lock().unwrap().is_some() {
+                self.cancel_pending(h, "FPVI: cancelled");
+                return;
+            }
+            if self.flying() {
+                self.stop(h);
+            } else {
+                // Nothing may stay open over the flight: a wizard or menu left behind would keep
+                // the frame (and the flight keys) to itself.
+                self.close_overlays();
+                self.launch(h);
+            }
+            return;
+        }
+        if self.wizard_tick(h, actions) {
+            return;
+        }
+        let Some(api) = self.api() else { return };
+        let mut guard = FLIGHT.lock().unwrap();
+        let Some(f) = guard.as_mut() else { return };
+
+        // The game must not read the flight keys (or the pad's d-pad, A and B) as walking or the phone.
+        h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+
+        if nat::is_dead(h, f.ped) {
+            log!("player died, landing");
+            drop(guard);
+            self.stop(h);
+            return;
+        }
+        if actions & ACT_CAMERA != 0 {
+            f.view = match f.view {
+                View::Fpv => View::Chase,
+                View::Chase => View::Los,
+                View::Los => View::Fpv,
+            };
+            VIEW.store(view_num(f.view), Ordering::Relaxed);
+        }
+        if actions & ACT_PROPS != 0 {
+            unsafe { (api.fpv_drone_replace_props)(f.drone) };
+        }
+        if actions & ACT_RESET != 0 {
+            self.respawn(h, f);
+        }
+        if actions & ACT_MOVE != 0 {
+            let (pos, fwd, ped) = (f.frame.position, f.frame.camera.forward, f.ped);
+            drop(guard);
+            self.move_player(h, pos, fwd, ped);
+            return;
+        }
+
+        let now = Instant::now();
+        let raw_dt = (now - f.last).as_secs_f32();
+        let dt = raw_dt.min(0.1);
+        f.last = now;
+        if raw_dt > 0.0 {
+            f.fps = if f.fps == 0.0 { 1.0 / raw_dt } else { f.fps * 0.95 + 0.05 / raw_dt };
+        }
+        f.probes = PROBE_N.swap(0, Ordering::Relaxed);
+        f.probe_ms = PROBE_NS.swap(0, Ordering::Relaxed) as f32 / 1.0e6;
+
+        let r = unsafe { (api.fpv_drone_tick)(f.drone, dt, &mut *f.frame) };
+        if r != fpv::OK {
+            static REPORTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            if REPORTED.fetch_add(1, Ordering::Relaxed) < 5 {
+                log!("fpv_drone_tick: {}", api.result_string(r));
+            }
+            return;
+        }
+        // Until libfpv's simulation thread has stepped a new drone the frame is a stale snapshot:
+        // wait 50 ms past its first reading before showing anything.
+        let first = *f.first_sim.get_or_insert(f.frame.sim_time);
+        if f.frame.sim_time < first + 0.05 {
+            return;
+        }
+
+        // Stream the map, collision and traffic around the drone, not the pilot.
+        nat::set_focus(h, f.frame.position, f.frame.velocity);
+
+        let cam = match f.view {
+            View::Fpv => f.frame.camera,
+            View::Chase => f.frame.chase_camera,
+            View::Los => f.frame.los_camera,
+        };
+        self.apply_camera(h, f.cam, &cam);
+        if !f.cam_shown {
+            nat::camera_active(h, f.cam, true);
+            nat::render_script_cams(h, true);
+            f.cam_shown = true;
+        }
+        if settings::HUD.load(Ordering::Relaxed) {
+            screens::draw_hud(
+                &Ui::new(h),
+                &f.frame,
+                f.view,
+                first,
+                self.cfg.hud_scale,
+                settings::STICKS.load(Ordering::Relaxed),
+                settings::STICK_ARM.load(Ordering::Relaxed),
+                settings::PERF.load(Ordering::Relaxed).then_some(screens::Perf { fps: f.fps, probes: f.probes, probe_ms: f.probe_ms }),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: [f32; 3], b: [f32; 3]) -> bool {
+        a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4)
+    }
+
+    #[test]
+    fn level_camera_looking_north() {
+        let e = basis_to_euler([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        assert!(close(e, [0.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn heading_turns_left_towards_west() {
+        // looking west (-X): heading is +90 degrees (counter-clockwise from north)
+        let e = basis_to_euler([-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+        assert!(close(e, [0.0, 0.0, std::f32::consts::FRAC_PI_2]));
+    }
+
+    #[test]
+    fn pitch_up_is_positive() {
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        let e = basis_to_euler([0.0, s, s], [0.0, -s, s], [1.0, 0.0, 0.0]);
+        assert!((e[0] - std::f32::consts::FRAC_PI_4).abs() < 1e-4);
+    }
+
+    #[test]
+    fn straight_up_does_not_blow_up() {
+        let e = basis_to_euler([0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        assert!(e.iter().all(|v| v.is_finite()));
+    }
+}

@@ -1,0 +1,119 @@
+//! Motor sound. libfpv synthesises it from the motors' RPM (`fpv_audio_read`); we only feed a
+//! waveOut device from a thread that runs while a drone flies. 4 buffers of 512 frames, so about
+//! 46 ms is queued and the sound follows the throttle closely.
+
+use crate::fpv::Api;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use windows_sys::Win32::Foundation::CloseHandle;
+use windows_sys::Win32::Media::Audio::{
+    CALLBACK_EVENT, WAVE_FORMAT_PCM, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR, WHDR_DONE, waveOutClose, waveOutOpen,
+    waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader, waveOutWrite,
+};
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+
+const RATE: u32 = 44_100;
+const CHANNELS: u32 = 2;
+const FRAMES: usize = 512;
+const BUFFERS: usize = 4;
+
+static RUN: AtomicBool = AtomicBool::new(false);
+static THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+
+/// Converts float samples to 16-bit, replacing NaN and clamping.
+pub fn to_pcm(src: &[f32], dst: &mut [i16]) {
+    for (d, &s) in dst.iter_mut().zip(src) {
+        let v = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+        *d = (v * 32767.0) as i16;
+    }
+}
+
+/// Starts the sound thread. Does nothing if it already runs.
+pub fn start(api: &'static Api, volume: f32) {
+    let mut slot = THREAD.lock().unwrap();
+    if slot.is_some() {
+        return;
+    }
+    unsafe {
+        let _ = (api.fpv_audio_configure)(RATE, CHANNELS);
+        (api.fpv_audio_set_volume)(volume.clamp(0.0, 1.0));
+    }
+    RUN.store(true, Ordering::Release);
+    *slot = std::thread::Builder::new().name("fpvi-audio".into()).spawn(move || run(api)).ok();
+    crate::log!("audio: {}", if slot.is_some() { "started" } else { "thread failed" });
+}
+
+/// Stops the thread and waits for it. Call before the drone is deleted.
+pub fn stop() {
+    RUN.store(false, Ordering::Release);
+    if let Some(t) = THREAD.lock().unwrap().take() {
+        let _ = t.join();
+        crate::log!("audio: stopped");
+    }
+}
+
+pub fn set_volume(api: &Api, volume: f32) {
+    unsafe { (api.fpv_audio_set_volume)(volume.clamp(0.0, 1.0)) };
+}
+
+fn run(api: &'static Api) {
+    unsafe {
+        let ev = CreateEventW(std::ptr::null(), 0, 0, std::ptr::null());
+        let fmt = WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_PCM as u16,
+            nChannels: CHANNELS as u16,
+            nSamplesPerSec: RATE,
+            nAvgBytesPerSec: RATE * CHANNELS * 2,
+            nBlockAlign: (CHANNELS * 2) as u16,
+            wBitsPerSample: 16,
+            cbSize: 0,
+        };
+        let mut out = std::ptr::null_mut();
+        let r = waveOutOpen(&mut out, WAVE_MAPPER, &fmt, ev as usize, 0, CALLBACK_EVENT);
+        if r != 0 {
+            crate::log!("audio: waveOutOpen failed ({r})");
+            CloseHandle(ev);
+            return;
+        }
+        let mut pcm = vec![[0i16; FRAMES * CHANNELS as usize]; BUFFERS];
+        let mut hdr: Vec<WAVEHDR> = (0..BUFFERS).map(|_| std::mem::zeroed()).collect();
+        for (h, buf) in hdr.iter_mut().zip(pcm.iter_mut()) {
+            h.lpData = buf.as_mut_ptr().cast();
+            h.dwBufferLength = std::mem::size_of_val(buf) as u32;
+            waveOutPrepareHeader(out, h, std::mem::size_of::<WAVEHDR>() as u32);
+            h.dwFlags |= WHDR_DONE; // free to fill
+        }
+        let mut mix = vec![0.0f32; FRAMES * CHANNELS as usize];
+        while RUN.load(Ordering::Acquire) {
+            for (h, buf) in hdr.iter_mut().zip(pcm.iter_mut()) {
+                if h.dwFlags & WHDR_DONE == 0 {
+                    continue;
+                }
+                (api.fpv_audio_read)(mix.as_mut_ptr(), FRAMES as u32);
+                to_pcm(&mix, buf);
+                h.dwFlags &= !WHDR_DONE;
+                waveOutWrite(out, h, std::mem::size_of::<WAVEHDR>() as u32);
+            }
+            WaitForSingleObject(ev, 50);
+        }
+        waveOutReset(out);
+        for h in hdr.iter_mut() {
+            waveOutUnprepareHeader(out, h, std::mem::size_of::<WAVEHDR>() as u32);
+        }
+        waveOutClose(out);
+        CloseHandle(ev);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pcm_conversion_clamps_and_cleans() {
+        let mut d = [0i16; 5];
+        to_pcm(&[0.0, 1.0, -1.0, 2.0, f32::NAN], &mut d);
+        assert_eq!(d, [0, 32767, -32767, 32767, 0]);
+    }
+}

@@ -1,0 +1,313 @@
+//! Radio thread and keyboard handling.
+//!
+//! * The radio thread polls the USB joystick at about 500 Hz and hands libfpv the ten channels.
+//!   It only runs while a drone flies, so it costs nothing on foot.
+//! * The ViceHook key handler turns Ctrl+Alt combos into pending actions (the script fiber runs
+//!   them next frame) and forwards the flight keys to libfpv's keyboard fallback.
+
+use crate::config::Config;
+use crate::fpv::Api;
+use crate::keys::Mods;
+use crate::rc;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
+use std::time::Duration;
+use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use std::sync::atomic::AtomicU64;
+use std::time::Instant;
+
+pub const ACT_MENU: u32 = 1 << 0;
+pub const ACT_FLY: u32 = 1 << 1;
+pub const ACT_RESET: u32 = 1 << 2;
+pub const ACT_CAMERA: u32 = 1 << 3;
+pub const ACT_MOVE: u32 = 1 << 4;
+pub const ACT_PROPS: u32 = 1 << 5;
+pub const ACT_CALIB: u32 = 1 << 6;
+pub const ACT_CONFIRM: u32 = 1 << 7;
+pub const ACT_CANCEL: u32 = 1 << 8;
+pub const ACT_NEXT_DEVICE: u32 = 1 << 9;
+pub const ACT_UP: u32 = 1 << 10;
+pub const ACT_DOWN: u32 = 1 << 11;
+pub const ACT_LEFT: u32 = 1 << 12;
+pub const ACT_RIGHT: u32 = 1 << 13;
+pub const ACT_SETSTART: u32 = 1 << 14;
+pub const ACT_TAB_PREV: u32 = 1 << 15;
+pub const ACT_TAB_NEXT: u32 = 1 << 16;
+
+/// Actions waiting for the script fiber.
+static PENDING: AtomicU32 = AtomicU32::new(0);
+/// True while a drone flies: the radio thread works and the flight keys go to libfpv.
+pub static FLYING: AtomicBool = AtomicBool::new(false);
+/// True while the radio wizard runs: Enter and Esc go to it, and the game does not see them.
+pub static WIZARD: AtomicBool = AtomicBool::new(false);
+/// True while the menu is open: the arrows, Enter and Esc go to it.
+pub static MENU: AtomicBool = AtomicBool::new(false);
+/// True while the mod waits for the map to load (Esc cancels).
+pub static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// What the radio thread maps with. Replaced live when the wizard saves.
+static RADIO: RwLock<Option<([rc::Source; rc::CHANNELS], [rc::AxisCfg; rc::AXES])>> = RwLock::new(None);
+
+/// Joystick id the radio thread uses, -1 for automatic (DJI first, else the first with 4 axes).
+static DEVICE: AtomicI32 = AtomicI32::new(-1);
+
+/// The radio the pilot flies with, as the menu shows it live: the device and what it is mapped to.
+pub fn live_radio(cfg: &Config) -> Option<(rc::Device, [rc::Source; rc::CHANNELS], [rc::AxisCfg; rc::AXES])> {
+    let wanted = DEVICE.load(Ordering::Acquire);
+    let list = rc::enumerate();
+    let dev = rc::pick(&list, (wanted >= 0).then_some(wanted as u32))?.clone();
+    let live = RADIO.read().ok().and_then(|g| *g);
+    let (sources, cal) = live.unwrap_or((cfg.sources, cfg.cal));
+    Some((dev, sources, cal))
+}
+
+pub fn set_device(id: Option<u32>) {
+    DEVICE.store(id.map_or(-1, |v| v as i32), Ordering::Release);
+}
+
+pub fn set_radio(sources: [rc::Source; rc::CHANNELS], cal: [rc::AxisCfg; rc::AXES]) {
+    if let Ok(mut g) = RADIO.write() {
+        *g = Some((sources, cal));
+    }
+}
+
+static CONFIG: OnceLock<Arc<Config>> = OnceLock::new();
+static API: OnceLock<&'static Api> = OnceLock::new();
+
+pub fn take_actions() -> u32 {
+    PENDING.swap(0, Ordering::AcqRel)
+}
+
+pub fn install(cfg: Arc<Config>) {
+    set_radio(cfg.sources, cfg.cal);
+    set_device(cfg.device);
+    let _ = CONFIG.set(cfg);
+}
+
+pub fn attach_api(api: &'static Api) {
+    let _ = API.set(api);
+}
+
+fn modifiers() -> Mods {
+    let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000 != 0;
+    Mods { ctrl: down(VK_CONTROL), alt: down(VK_MENU), shift: down(VK_SHIFT) }
+}
+
+/// When each key last went down, in milliseconds since the first key (0 = not down).
+static LAST_DOWN: [AtomicU64; 256] = [const { AtomicU64::new(0) }; 256];
+
+/// A held key repeats well inside this; a key that "was down" for longer lost its release.
+const STALE_MS: u64 = 1500;
+
+fn now_ms() -> u64 {
+    static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
+}
+
+/// True for a new press. The game reports "was down" itself, but when a release is missed (focus
+/// lost, another overlay in front) it says so forever and the shortcut would never fire again.
+pub fn is_new_press(key: u32, up: bool, was_down: bool) -> bool {
+    let slot = &LAST_DOWN[(key & 0xFF) as usize];
+    if up {
+        slot.store(0, Ordering::Relaxed);
+        return false;
+    }
+    let now = now_ms();
+    let last = slot.swap(now, Ordering::Relaxed);
+    !was_down || last == 0 || now.saturating_sub(last) > STALE_MS
+}
+
+/// libfpv wants physical key positions for letters (scan codes), ASCII for them, 256+ for arrows.
+fn fpv_key(vk: u32, scan: u8) -> Option<i32> {
+    match (vk, scan) {
+        (_, 0x11) => Some('W' as i32),
+        (_, 0x1E) => Some('A' as i32),
+        (_, 0x1F) => Some('S' as i32),
+        (_, 0x20) => Some('D' as i32),
+        (_, 0x14) => Some('T' as i32),
+        (_, 0x30) => Some('B' as i32),
+        (0x0D, _) => Some(crate::fpv::key::ENTER),
+        (0x25, _) => Some(crate::fpv::key::LEFT),
+        (0x27, _) => Some(crate::fpv::key::RIGHT),
+        (0x26, _) => Some(crate::fpv::key::UP),
+        (0x28, _) => Some(crate::fpv::key::DOWN),
+        _ => None,
+    }
+}
+
+/// ViceHook calls this on the script thread for every key transition while the game has focus.
+pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, alt: i32, was_down: i32, up_now: i32) {
+    let flying = FLYING.load(Ordering::Relaxed);
+    let up = up_now != 0;
+    let first_press = is_new_press(key, up, was_down != 0);
+    let mut mods = modifiers();
+    mods.alt |= alt != 0;
+    if first_press && mods.ctrl && mods.alt {
+        crate::log!("key: ctrl+alt+{key:#x} flying {flying}");
+    }
+
+    let menu = MENU.load(Ordering::Relaxed);
+    if menu && !up {
+        // Arrows repeat while held; Enter and Esc fire once.
+        let bit = match key {
+            0x26 => ACT_UP,
+            0x28 => ACT_DOWN,
+            0x25 => ACT_LEFT,
+            0x27 => ACT_RIGHT,
+            0x0D if first_press => ACT_CONFIRM,
+            0x1B if first_press => ACT_CANCEL,
+            0x51 | 0x21 if first_press => ACT_TAB_PREV, // Q, Page Up
+            0x45 | 0x22 if first_press => ACT_TAB_NEXT, // E, Page Down
+            _ => 0,
+        };
+        if bit != 0 {
+            PENDING.fetch_or(bit, Ordering::AcqRel);
+        }
+    }
+    if first_press && key == 0x1B && BUSY.load(Ordering::Relaxed) {
+        PENDING.fetch_or(ACT_CANCEL, Ordering::AcqRel);
+    }
+    if first_press && WIZARD.load(Ordering::Relaxed) {
+        // The wizard owns Enter and Esc while it runs.
+        match key {
+            0x0D => {
+                PENDING.fetch_or(ACT_CONFIRM, Ordering::AcqRel);
+            }
+            0x1B => {
+                PENDING.fetch_or(ACT_CANCEL, Ordering::AcqRel);
+            }
+            0x09 => {
+                PENDING.fetch_or(ACT_NEXT_DEVICE, Ordering::AcqRel);
+            }
+            _ => {}
+        }
+    }
+    if first_press {
+        if let Some(cfg) = CONFIG.get() {
+            let set = |bit: u32| {
+                PENDING.fetch_or(bit, Ordering::AcqRel);
+            };
+            if cfg.key_menu.matches(key, mods) {
+                set(ACT_MENU)
+            } else if cfg.key_fly.matches(key, mods) {
+                set(ACT_FLY)
+            } else if cfg.key_reset.matches(key, mods) {
+                set(ACT_RESET)
+            } else if cfg.key_calibrate.matches(key, mods) {
+                set(ACT_CALIB)
+            } else if cfg.key_setstart.matches(key, mods) {
+                set(ACT_SETSTART)
+            } else if flying && !menu {
+                if cfg.key_camera.matches(key, mods) {
+                    set(ACT_CAMERA)
+                } else if cfg.key_respawn.matches(key, mods) {
+                    set(ACT_RESET)
+                } else if cfg.key_move.matches(key, mods) {
+                    set(ACT_MOVE)
+                } else if cfg.key_props.matches(key, mods) {
+                    set(ACT_PROPS)
+                }
+            }
+        }
+    }
+
+    // Keyboard fallback for pilots without a radio. Releases always go through so no key sticks.
+    if flying && !menu {
+        if let (Some(api), Some(k)) = (API.get(), fpv_key(key, scan)) {
+            if up {
+                unsafe { (api.fpv_input_key)(k, 0) };
+            } else if first_press && !mods.ctrl && !mods.alt {
+                unsafe { (api.fpv_input_key)(k, 1) };
+            }
+        }
+    }
+}
+
+/// Starts the radio thread. It lives as long as the process.
+pub fn spawn_radio(cfg: Arc<Config>, api: &'static Api) {
+    let _ = std::thread::Builder::new().name("fpvi-radio".into()).spawn(move || radio_loop(&cfg, api));
+}
+
+fn radio_loop(cfg: &Config, api: &'static Api) {
+    unsafe { timeBeginPeriod(1) };
+    let mut device: Option<rc::Device> = None;
+    let mut last_scan = std::time::Instant::now() - Duration::from_secs(10);
+    let mut wanted = DEVICE.load(Ordering::Acquire);
+    let mut injecting = false;
+    let mut arming = crate::arming::StickArm::default();
+    let mut last = std::time::Instant::now();
+    loop {
+        if !FLYING.load(Ordering::Relaxed) {
+            if injecting {
+                unsafe { (api.fpv_input_clear_channels)() };
+                injecting = false;
+            }
+            arming.reset();
+            last = std::time::Instant::now();
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        }
+        let now_wanted = DEVICE.load(Ordering::Acquire);
+        if now_wanted != wanted {
+            wanted = now_wanted;
+            device = None;
+            last_scan = std::time::Instant::now() - Duration::from_secs(10);
+        }
+        if device.is_none() && last_scan.elapsed() >= Duration::from_secs(1) {
+            last_scan = std::time::Instant::now();
+            let list = rc::enumerate();
+            device = rc::pick(&list, (wanted >= 0).then_some(wanted as u32)).cloned();
+            if let Some(d) = &device {
+                crate::log!("radio: using {} ({} axes, {} buttons)", d.label(), d.axes, d.buttons);
+            }
+        }
+        match device.as_ref().map(|d| (d, rc::read(d.id))) {
+            Some((d, Some(snap))) => {
+                let live = RADIO.read().ok().and_then(|g| *g);
+                let (sources, cal) = live.unwrap_or((cfg.sources, cfg.cal));
+                let mut ch = rc::channels(&snap, d, &sources, &cal);
+                let now = std::time::Instant::now();
+                let dt = (now - last).as_secs_f32().min(0.1);
+                last = now;
+                if crate::settings::STICK_ARM.load(Ordering::Relaxed) {
+                    arming.apply(&mut ch, dt);
+                }
+                crate::settings::apply_modes(&mut ch);
+                unsafe { (api.fpv_input_set_channels)(ch.as_ptr(), rc::CHANNELS as u32) };
+                injecting = true;
+            }
+            Some((d, None)) => {
+                crate::log!("radio: {} is gone", d.name);
+                arming.reset();
+                device = None;
+                last_scan = std::time::Instant::now();
+            }
+            None => {}
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // The loop runs for the life of the process, so timeEndPeriod is never needed.
+    #[allow(unreachable_code)]
+    unsafe {
+        timeEndPeriod(1)
+    };
+}
+
+#[cfg(test)]
+mod press_tests {
+    use super::*;
+
+    #[test]
+    fn a_held_key_is_one_press_but_a_lost_release_does_not_block_it_forever() {
+        let k = 0xE1; // a key nothing else in the tests uses
+        assert!(is_new_press(k, false, false)); // first press
+        assert!(!is_new_press(k, false, true)); // auto-repeat
+        assert!(!is_new_press(k, false, true));
+        assert!(!is_new_press(k, true, true)); // release
+        assert!(is_new_press(k, false, false));
+        // The release was lost: the game says "was down" but this is a new press long after the last one.
+        LAST_DOWN[k as usize].store(now_ms().saturating_sub(STALE_MS + 100), Ordering::Relaxed);
+        assert!(is_new_press(k, false, true));
+    }
+}

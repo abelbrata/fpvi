@@ -1,0 +1,333 @@
+//! The in-game menu (Ctrl+Alt+D): tabs of settings, changed with the arrow keys (Q and E switch tabs).
+//! Pure state, no drawing and no game calls; `game.rs` applies the changes and `screens.rs` draws it.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Id {
+    Mode,
+    Air,
+    Camera,
+    Start,
+    SaveHere,
+    Waypoint,
+    ClearStart,
+    Volume,
+    Sound,
+    Hud,
+    Sticks,
+    Perf,
+    StickArm,
+    Radio,
+}
+
+pub const TABS: [&str; 4] = ["FLY", "VIEW", "AUDIO", "RADIO"];
+
+/// The most rows any tab shows.
+pub const MAX_ROWS: usize = 6;
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub id: Id,
+    pub label: &'static str,
+    pub value: i32,
+    pub tab: usize,
+}
+
+/// How a row is drawn and changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// `< value >`, steps through a list.
+    Choice,
+    /// An on/off switch.
+    Toggle,
+    /// A bar from 0 to 10.
+    Slider,
+    /// Does something when Enter is pressed.
+    Action,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    None,
+    /// The value of this item changed.
+    Changed(Id),
+    /// An action item was activated.
+    Open(Id),
+}
+
+const ONOFF: &[&str] = &["Off", "On"];
+
+impl Item {
+    fn choices(&self) -> Option<&'static [&'static str]> {
+        Some(match self.id {
+            Id::Mode => &crate::settings::MODES,
+            Id::Air => &crate::settings::AIRS,
+            Id::Camera => &["FPV", "Chase", "Line of sight"],
+            Id::Start => &["In front of me", "Saved point"],
+            Id::Sound | Id::Hud | Id::Sticks | Id::Perf | Id::StickArm => ONOFF,
+            Id::Volume | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
+        })
+    }
+
+    pub fn kind(&self) -> Kind {
+        match self.id {
+            Id::Sound | Id::Hud | Id::Sticks | Id::Perf | Id::StickArm => Kind::Toggle,
+            Id::Volume => Kind::Slider,
+            Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => Kind::Action,
+            Id::Mode | Id::Air | Id::Camera | Id::Start => Kind::Choice,
+        }
+    }
+
+    pub fn is_action(&self) -> bool {
+        self.kind() == Kind::Action
+    }
+
+    pub fn text(&self) -> String {
+        match (self.choices(), self.id) {
+            (Some(c), _) => c[self.value.clamp(0, c.len() as i32 - 1) as usize].to_string(),
+            (None, Id::Volume) => format!("{} %", self.value * 10),
+            (None, Id::SaveHere) => "Save".to_string(),
+            (None, Id::Waypoint) => "Set".to_string(),
+            (None, Id::ClearStart) => "Forget".to_string(),
+            _ => "Open".to_string(),
+        }
+    }
+
+    /// One line about what the selected setting does.
+    pub fn hint(&self) -> &'static str {
+        match self.id {
+            Id::Mode => "Acro: you control the rotation rate. Angle and Horizon level the drone. Radio: your AUX2 switch.",
+            Id::Air => "Air mode keeps the motors spinning at low throttle, for flips and rolls. Radio: your AUX5 switch.",
+            Id::Camera => "Which view you see while flying (key C).",
+            Id::Start => "Where the drone starts and returns to on reset: in front of you, or the point you saved.",
+            Id::SaveHere => "Make your position (or the drone's, while flying) the start point. Also Ctrl+Alt+S.",
+            Id::Waypoint => "Put a waypoint on the map first. The drone will start there.",
+            Id::ClearStart => "Forget the saved start point and go back to starting in front of you.",
+            Id::Perf => "Frame rate and the cost of the drone's collision checks, in the corner.",
+            Id::Volume => "Motor sound level.",
+            Id::Sound => "Motor sound on or off.",
+            Id::Hud => "The status, battery and speed display while flying.",
+            Id::Sticks => "The two stick squares and the switch lights in the corners.",
+            Id::StickArm => "Arm: throttle down, yaw right, pitch down, roll left, hold 1 s. The mirror image disarms.",
+            Id::Radio => "Find your radio's axes and switches (not while flying).",
+        }
+    }
+
+    fn max(&self) -> i32 {
+        match self.choices() {
+            Some(c) => c.len() as i32 - 1,
+            None => 10,
+        }
+    }
+}
+
+pub struct Menu {
+    pub items: Vec<Item>,
+    /// Which tab is showing.
+    pub tab: usize,
+    /// The selected row, counted inside the tab.
+    pub sel: usize,
+}
+
+impl Menu {
+    /// `values` gives each item's starting value; the order here is the order on screen.
+    pub fn new(values: &dyn Fn(Id) -> i32) -> Menu {
+        let rows: [(usize, Id, &'static str); 14] = [
+            (0, Id::Mode, "Flight mode"),
+            (0, Id::Air, "Air mode"),
+            (0, Id::Start, "Start point"),
+            (0, Id::SaveHere, "Save start here"),
+            (0, Id::Waypoint, "Start at map waypoint"),
+            (0, Id::ClearStart, "Forget saved start"),
+            (1, Id::Camera, "Camera"),
+            (1, Id::Hud, "HUD"),
+            (1, Id::Sticks, "Stick display"),
+            (1, Id::Perf, "Performance info"),
+            (2, Id::Sound, "Motor sound"),
+            (2, Id::Volume, "Volume"),
+            (3, Id::StickArm, "Arm with sticks"),
+            (3, Id::Radio, "Radio setup"),
+        ];
+        Menu { items: rows.iter().map(|&(tab, id, label)| Item { id, label, value: values(id), tab }).collect(), tab: 0, sel: 0 }
+    }
+
+    /// The rows of the tab showing.
+    pub fn rows(&self) -> Vec<&Item> {
+        self.items.iter().filter(|i| i.tab == self.tab).collect()
+    }
+
+    pub fn current(&self) -> &Item {
+        self.rows()[self.sel]
+    }
+
+    pub fn up(&mut self) {
+        let n = self.rows().len();
+        self.sel = (self.sel + n - 1) % n;
+    }
+
+    pub fn down(&mut self) {
+        let n = self.rows().len();
+        self.sel = (self.sel + 1) % n;
+    }
+
+    /// Q and E: the previous or next tab, wrapping.
+    pub fn tab_by(&mut self, d: i32) {
+        self.tab = (self.tab as i32 + d).rem_euclid(TABS.len() as i32) as usize;
+        self.sel = 0;
+    }
+
+    fn step(&mut self, d: i32) -> Event {
+        let id = self.current().id;
+        let it = self.items.iter_mut().find(|i| i.id == id).unwrap();
+        if it.is_action() {
+            return Event::None;
+        }
+        let n = it.max() + 1;
+        let old = it.value;
+        // Choices wrap around, the volume stops at its ends.
+        it.value = if it.id == Id::Volume { (it.value + d).clamp(0, 10) } else { (it.value + d).rem_euclid(n) };
+        if it.value != old { Event::Changed(it.id) } else { Event::None }
+    }
+
+    pub fn left(&mut self) -> Event {
+        self.step(-1)
+    }
+
+    pub fn right(&mut self) -> Event {
+        self.step(1)
+    }
+
+    /// Enter: an action opens, anything else steps to its next value.
+    pub fn enter(&mut self) -> Event {
+        if self.current().is_action() { Event::Open(self.current().id) } else { self.step(1) }
+    }
+
+    pub fn value(&self, id: Id) -> i32 {
+        self.items.iter().find(|i| i.id == id).map_or(0, |i| i.value)
+    }
+
+    pub fn set(&mut self, id: Id, value: i32) {
+        if let Some(i) = self.items.iter_mut().find(|i| i.id == id) {
+            i.value = value;
+        }
+    }
+
+    /// Selects the row holding `id`, switching tab if needed.
+    pub fn select(&mut self, id: Id) {
+        if let Some(item) = self.items.iter().find(|i| i.id == id) {
+            self.tab = item.tab;
+            self.sel = self.rows().iter().position(|i| i.id == id).unwrap_or(0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn menu() -> Menu {
+        Menu::new(&|id| match id {
+            Id::Volume => 8,
+            Id::Mode => 1,
+            Id::Hud | Id::Sound => 1,
+            _ => 0,
+        })
+    }
+
+    #[test]
+    fn every_tab_has_rows_and_none_is_too_long() {
+        let mut m = menu();
+        for t in 0..TABS.len() {
+            assert_eq!(m.tab, t);
+            let n = m.rows().len();
+            assert!((1..=MAX_ROWS).contains(&n), "tab {t} has {n} rows");
+            m.tab_by(1);
+        }
+        assert_eq!(m.tab, 0);
+        assert_eq!(m.items.len(), 14);
+    }
+
+    #[test]
+    fn up_and_down_wrap_inside_the_tab() {
+        let mut m = menu();
+        let n = m.rows().len();
+        m.up();
+        assert_eq!(m.sel, n - 1);
+        assert_eq!(m.current().id, Id::ClearStart);
+        m.down();
+        assert_eq!(m.current().id, Id::Mode);
+    }
+
+    #[test]
+    fn q_and_e_switch_tabs_and_wrap() {
+        let mut m = menu();
+        m.down();
+        m.tab_by(1);
+        assert_eq!((m.tab, m.sel), (1, 0)); // the selection starts at the top of a new tab
+        assert_eq!(m.current().id, Id::Camera);
+        m.tab_by(-1);
+        m.tab_by(-1);
+        assert_eq!(m.tab, 3); // wrapped back past the first tab
+        assert_eq!(m.current().id, Id::StickArm);
+        m.tab_by(1);
+        assert_eq!(m.tab, 0);
+    }
+
+    #[test]
+    fn select_finds_a_row_in_any_tab() {
+        let mut m = menu();
+        m.select(Id::Volume);
+        assert_eq!((m.tab, m.current().id), (2, Id::Volume));
+        m.select(Id::Mode);
+        assert_eq!((m.tab, m.sel), (0, 0));
+    }
+
+    #[test]
+    fn choices_wrap_and_report_changes() {
+        let mut m = menu();
+        assert_eq!(m.current().text(), "Acro");
+        assert_eq!(m.right(), Event::Changed(Id::Mode));
+        assert_eq!(m.current().text(), "Angle");
+        m.right();
+        m.right();
+        assert_eq!(m.current().text(), "Radio"); // wrapped past Horizon
+        assert_eq!(m.left(), Event::Changed(Id::Mode));
+        assert_eq!(m.current().text(), "Horizon");
+        assert_eq!(m.value(Id::Mode), 3); // Horizon
+    }
+
+    #[test]
+    fn volume_stops_at_the_ends() {
+        let mut m = menu();
+        m.select(Id::Volume);
+        assert_eq!(m.current().kind(), Kind::Slider);
+        assert_eq!(m.current().text(), "80 %");
+        m.right();
+        m.right();
+        assert_eq!(m.right(), Event::None);
+        assert_eq!(m.current().text(), "100 %");
+        for _ in 0..12 {
+            m.left();
+        }
+        assert_eq!(m.current().text(), "0 %");
+    }
+
+    #[test]
+    fn enter_toggles_or_opens() {
+        let mut m = menu();
+        m.select(Id::Hud);
+        assert_eq!(m.current().kind(), Kind::Toggle);
+        assert_eq!(m.current().text(), "On");
+        assert_eq!(m.enter(), Event::Changed(Id::Hud));
+        assert_eq!(m.current().text(), "Off");
+        m.select(Id::Radio);
+        assert_eq!(m.enter(), Event::Open(Id::Radio));
+        assert_eq!(m.right(), Event::None); // an action has no value to step
+        m.select(Id::SaveHere);
+        assert_eq!(m.enter(), Event::Open(Id::SaveHere));
+    }
+
+    #[test]
+    fn every_item_has_a_hint_that_is_not_empty() {
+        assert!(menu().items.iter().all(|i| !i.hint().is_empty() && !i.text().is_empty()));
+    }
+}

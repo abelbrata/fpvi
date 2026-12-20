@@ -1,0 +1,151 @@
+//! The game natives this mod uses, by 64-bit id (the ids and argument lists come from the
+//! ViceHook SDK's natives.h, itself built from the ScriptHook VI native list, CC BY 4.0).
+//! All of these run on the script fiber only.
+
+use crate::hook::{Entity, Hook, b, f, i, unpack_v3, v3};
+
+const IS_WAYPOINT_ACTIVE: u64 = 0x3954A11BDFD4E440;
+const GET_WAYPOINT_COORDS: u64 = 0x3C0878C4D64CF2F8;
+const PLAYER_PED_ID: u64 = 0x6471F11FF69D8A77;
+const GET_ENTITY_COORDS: u64 = 0x6C660BB25792A0F9;
+const GET_ENTITY_HEADING: u64 = 0x91D0AAF83DCF226A;
+const IS_ENTITY_DEAD: u64 = 0x18AFB44582A4E077;
+const FREEZE_ENTITY_POSITION: u64 = 0x294E68AB82610485;
+const SET_ENTITY_INVINCIBLE: u64 = 0x3BD903475A3C78C9;
+const SET_ENTITY_COORDS: u64 = 0xF9F5FD94F97BC258;
+const SET_ENTITY_HEADING: u64 = 0xBA3B9AE430D463F9;
+const CREATE_CAMERA: u64 = 0x15B993B9A8320786;
+const DESTROY_CAM: u64 = 0x2802AEBAB1981F49;
+const SET_CAM_ACTIVE: u64 = 0x9EC7FF3778D6A435;
+const SET_CAM_COORD: u64 = 0x611B6219061182BE;
+const SET_CAM_ROT: u64 = 0xF52878E69C20597E;
+const SET_CAM_FOV: u64 = 0x77262BD6D89991A6;
+const SET_CAM_NEAR_CLIP: u64 = 0x8D59EC9B56DBFD7D;
+const RENDER_SCRIPT_CAMS: u64 = 0x1B6BD1B0CCD7EE98;
+const SET_FOCUS_POS_AND_VEL: u64 = 0x99BABF1DDA091077;
+const CLEAR_FOCUS: u64 = 0x1B6C104179335083;
+const REQUEST_COLLISION_AT_COORD: u64 = 0x9D5FCC36F5C8DF0E;
+const SHAPE_TEST_LOS_PROBE: u64 = 0x5CE1AA79C886F927;
+const GET_SHAPE_TEST_RESULT: u64 = 0xAEF704E212175383;
+
+/// The default scripted camera type (joaat of "DEFAULT_SCRIPTED_CAMERA").
+pub const DEFAULT_SCRIPTED_CAMERA: u32 = 0x019286A9;
+/// Shape test types: map, vehicles, ped capsules, ragdolls, objects. Foliage stays fly-through.
+pub const PROBE_TYPES: i32 = 1 | 2 | 4 | 8 | 16;
+
+pub fn player_ped(h: &Hook) -> Entity {
+    let r = h.call(PLAYER_PED_ID, &[]);
+    Entity(r[0], r[1])
+}
+
+pub fn entity_coords(h: &Hook, e: Entity) -> [f32; 3] {
+    unpack_v3(h.call(GET_ENTITY_COORDS, &[e.0, e.1, b(true)]))
+}
+
+/// Radians in this game.
+pub fn entity_heading(h: &Hook, e: Entity) -> f32 {
+    f32::from_bits(h.call(GET_ENTITY_HEADING, &[e.0, e.1])[0] as u32)
+}
+
+/// The map waypoint the player set, if there is one. The game gives its x and y; z is unreliable.
+pub fn waypoint(h: &Hook) -> Option<[f32; 3]> {
+    if h.call(IS_WAYPOINT_ACTIVE, &[])[0] as u32 == 0 {
+        return None;
+    }
+    let p = unpack_v3(h.call(GET_WAYPOINT_COORDS, &[]));
+    (p[0] != 0.0 || p[1] != 0.0).then_some(p)
+}
+
+pub fn is_dead(h: &Hook, e: Entity) -> bool {
+    h.call(IS_ENTITY_DEAD, &[e.0, e.1])[0] as u32 != 0
+}
+
+pub fn freeze(h: &Hook, e: Entity, on: bool) {
+    h.call(FREEZE_ENTITY_POSITION, &[e.0, e.1, b(on)]);
+}
+
+pub fn invincible(h: &Hook, e: Entity, on: bool) {
+    h.call(SET_ENTITY_INVINCIBLE, &[e.0, e.1, b(on)]);
+}
+
+pub fn set_coords(h: &Hook, e: Entity, p: [f32; 3]) {
+    let v = v3(p[0], p[1], p[2]);
+    h.call(SET_ENTITY_COORDS, &[e.0, e.1, v[0], v[1], b(false), b(false), b(false), b(false), f(0.0)]);
+}
+
+pub fn set_heading(h: &Hook, e: Entity, radians: f32) {
+    h.call(SET_ENTITY_HEADING, &[e.0, e.1, f(radians)]);
+}
+
+pub fn create_camera(h: &Hook) -> i32 {
+    h.call(CREATE_CAMERA, &[DEFAULT_SCRIPTED_CAMERA as u64, b(false)])[0] as u32 as i32
+}
+
+pub fn destroy_camera(h: &Hook, cam: i32) {
+    h.call(DESTROY_CAM, &[i(cam), b(false)]);
+}
+
+pub fn camera_active(h: &Hook, cam: i32, on: bool) {
+    h.call(SET_CAM_ACTIVE, &[i(cam), b(on)]);
+}
+
+/// Shows (or stops showing) the scripted camera instead of the gameplay one.
+pub fn render_script_cams(h: &Hook, on: bool) {
+    h.call(RENDER_SCRIPT_CAMS, &[b(on), b(false), i(0), b(true), b(false), i(0)]);
+}
+
+pub fn camera_place(h: &Hook, cam: i32, pos: [f32; 3], rot_radians: [f32; 3], fov: f32, near: f32) {
+    let p = v3(pos[0], pos[1], pos[2]);
+    h.call(SET_CAM_COORD, &[i(cam), p[0], p[1], b(false)]);
+    let r = v3(rot_radians[0], rot_radians[1], rot_radians[2]);
+    // rotation order 2, as game scripts pass it
+    h.call(SET_CAM_ROT, &[i(cam), r[0], r[1], i(2), b(false)]);
+    h.call(SET_CAM_FOV, &[i(cam), f(fov)]);
+    h.call(SET_CAM_NEAR_CLIP, &[i(cam), f(near)]);
+}
+
+pub fn set_focus(h: &Hook, pos: [f32; 3], vel: [f32; 3]) {
+    let p = v3(pos[0], pos[1], pos[2]);
+    let v = v3(vel[0], vel[1], vel[2]);
+    h.call(SET_FOCUS_POS_AND_VEL, &[p[0], p[1], v[0], v[1]]);
+}
+
+pub fn clear_focus(h: &Hook) {
+    h.call(CLEAR_FOCUS, &[]);
+}
+
+pub fn request_collision(h: &Hook, pos: [f32; 3]) {
+    let p = v3(pos[0], pos[1], pos[2]);
+    h.call(REQUEST_COLLISION_AT_COORD, &[p[0], p[1]]);
+}
+
+#[repr(C, align(16))]
+#[derive(Clone, Copy, Default)]
+struct V4([f32; 4]);
+
+pub struct Probe {
+    pub end: [f32; 3],
+    pub normal: [f32; 3],
+}
+
+/// One synchronous line probe. `ignore` is not hit (the player's ped).
+pub fn line_probe(h: &Hook, from: [f32; 3], to: [f32; 3], ignore: Entity) -> Option<Probe> {
+    let a = v3(from[0], from[1], from[2]);
+    let c = v3(to[0], to[1], to[2]);
+    let test = h.call(SHAPE_TEST_LOS_PROBE, &[a[0], a[1], c[0], c[1], i(PROBE_TYPES) | 0, ignore.0, ignore.1, i(0)])[0] as u32 as i32;
+    if test == 0 {
+        return None; // no free shape test
+    }
+    let mut hit: u32 = 0;
+    let mut end = V4::default();
+    let mut normal = V4::default();
+    let mut ent = [0u64; 2];
+    let r = h.call(
+        GET_SHAPE_TEST_RESULT,
+        &[i(test), &mut hit as *mut u32 as u64, &mut end as *mut V4 as u64, &mut normal as *mut V4 as u64, ent.as_mut_ptr() as u64, b(false)],
+    );
+    if r[0] as u32 != 2 || hit == 0 {
+        return None;
+    }
+    Some(Probe { end: [end.0[0], end.0[1], end.0[2]], normal: [normal.0[0], normal.0[1], normal.0[2]] })
+}

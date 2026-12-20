@@ -1,0 +1,251 @@
+<p align="center">
+  <img src="docs/media/banner.webp" alt="FPVI" width="100%">
+</p>
+
+<p align="center">
+  <b>Simulator drone FPV untuk port GTA VI, dengan radio USB dan firmware Betaflight asli.</b><br>
+  Ditulis dengan Rust, dimuat lewat ViceHook.
+</p>
+
+<p align="center">
+  <img alt="versi" src="https://img.shields.io/badge/versi-1.0.0-2ee6c8">
+  <img alt="lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-blue">
+  <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
+  <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
+</p>
+
+---
+
+## Isi
+
+- [Fitur](#fitur)
+- [Yang dibutuhkan](#yang-dibutuhkan)
+- [Cara pasang](#cara-pasang)
+- [Terbang pertama kali](#terbang-pertama-kali)
+- [Radio dan remote DJI](#radio-dan-remote-dji)
+- [Tombol](#tombol)
+- [Menu](#menu)
+- [Titik start dan reset](#titik-start-dan-reset)
+- [Performa](#performa)
+- [Masalah umum](#masalah-umum)
+- [Keterbatasan](#keterbatasan)
+- [Build dari source](#build-dari-source)
+- [Kredit dan lisensi](#kredit-dan-lisensi)
+
+## Fitur
+
+- **Betaflight asli di dalam game.** Penerbangan dijalankan oleh firmware Betaflight lewat [libfpv](https://github.com/bwcon/libfpv):
+  rates, angle, horizon, air mode, arming, dan turtle mode bekerja seperti di quad sungguhan.
+- **Radio USB atau remote DJI.** Radio EdgeTX/OpenTX/RadioMaster dalam mode USB Joystick, dan remote DJI yang tampil sebagai joystick di Windows.
+- **Wizard kalibrasi di dalam game** dengan tampilan stik, axis, tombol, dan switch yang hidup. Pilih controller dengan Tab.
+- **Menu bertab** (FLY, VIEW, AUDIO, RADIO) dengan panel radio hidup di sebelah kanan. Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
+- **Arm dengan stik** (throttle bawah, yaw kanan, pitch bawah, roll kiri), atau dengan switch.
+- **Titik start sendiri:** simpan posisi mana pun, atau pakai waypoint di peta game.
+- **Suara motor** dari RPM tiap motor, **HUD** (status, baterai, kecepatan, ketinggian, stik, switch), dan tiga kamera: FPV, chase, line of sight.
+- **Ringan:** satu thread untuk radio (sekitar 500 Hz) dan satu untuk simulasi (1 kHz). Rust dengan build rilis LTO, tanpa DLL runtime tambahan.
+- Betaflight Configurator bisa tersambung ke `ws://localhost:5761` saat terbang, untuk mengatur PID, rates, dan mode.
+
+## Yang dibutuhkan
+
+| Kebutuhan | Keterangan |
+|---|---|
+| Windows 10 atau 11 | 64-bit |
+| Port GTA VI yang dijalankan lewat runner/launcher | Diuji di **VODKA** (AmericasLauncher), game **build 1.0.2.1** |
+| [ViceHook](https://github.com/0x000NULL/vicehook) **v0.27.1** | Host script. FPVI dimuat olehnya |
+| Radio atau remote yang tampil sebagai joystick Windows | Opsional. Tanpa radio, drone bisa diterbangkan dengan keyboard (selalu mode angle) |
+
+## Cara pasang
+
+Langkah di bawah memakai folder `mods` milik runner Anda. Di **VODKA** lokasinya:
+
+```
+%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods
+```
+
+Folder itu sudah ada kalau Anda pernah memasang mod lain (misalnya `worldsmith.dll`). Runner lain: pakai folder `mods`
+yang berisi `ViceHook.dll`.
+
+**1. Tutup game.**
+
+**2. Pasang ViceHook** (lewati kalau `ViceHook.dll` sudah ada di folder `mods`).
+Unduh `ViceHook-0.27.1-windows-x64.zip` dari [rilis ViceHook](https://github.com/0x000NULL/vicehook/releases/tag/v0.27.1),
+lalu salin **hanya `ViceHook.dll`** ke folder `mods`. Jangan salin `ViceMenu.asi` dan `ViceLua.asi`: keduanya menambah menu dan tombol
+sendiri yang bisa bentrok dengan mod lain, dan FPVI tidak membutuhkannya.
+
+**3. Pasang FPVI.** Unduh `FPVI-1.0.0.zip` dari [halaman Releases](https://github.com/abelbrata/fpvi/releases) dan ekstrak.
+Salin isi folder `mods` di dalamnya ke folder `mods` runner Anda, sehingga hasilnya:
+
+```
+mods\
+├── ViceHook.dll
+├── FPVI.asi                  <- harus langsung di dalam "mods"
+└── FPVI\
+    └── libfpv.dll            <- mesin penerbangan (Betaflight)
+```
+
+**4. Jalankan game lewat launcher seperti biasa** dan muat save mode cerita.
+
+**5. Cek bahwa FPVI termuat.** Buka `mods\FPVI\fpvi.log`. Barisnya harus memuat `fpvi script running`.
+`mods\FPVI\fpvi.ini` dibuat otomatis saat pertama kali jalan. Kalau log tidak ada, lihat [Masalah umum](#masalah-umum).
+
+**Menghapus:** hapus `FPVI.asi` dan folder `FPVI` dari `mods`. Tidak ada yang diubah di berkas game.
+
+## Terbang pertama kali
+
+1. Colok radio, set ke mode **USB Joystick** (EdgeTX: System, Hardware, USB mode), dan nyalakan.
+2. Di game, berdiri di tempat lapang lalu tekan **Ctrl+Alt+C**. Ikuti petunjuk wizard di layar (lihat [Radio dan remote DJI](#radio-dan-remote-dji)).
+3. Tekan **Ctrl+Alt+F**. Drone muncul 2 m di depan Anda dan kamera pindah ke sudut pandang drone.
+4. Arm: nyalakan switch arm, atau lakukan gerakan stik (throttle bawah, yaw kanan, pitch bawah, roll kiri, tahan 1 detik).
+5. Naikkan throttle. **Ctrl+Alt+F** lagi untuk mendarat dan kembali ke karakter Anda.
+
+## Radio dan remote DJI
+
+**Cara tercepat:** tekan **Ctrl+Alt+C** (saat tidak terbang). Wizard meminta: stik di tengah dan throttle bawah, lalu roll kanan, pitch ke depan,
+throttle atas, yaw kanan, switch arm, dan switch angle. Enter melewati satu langkah, Esc membatalkan tanpa mengubah apa pun.
+Hasilnya (axis, arah terbalik, titik tengah) ditulis ke `fpvi.ini` dan langsung dipakai. Di akhir ada **radio check**: gerakkan semuanya,
+kotak stik dan switch harus mengikuti.
+
+**Beberapa controller?** Windows menamai hampir semuanya "Microsoft PC-joystick driver", jadi wizard dan menu menampilkan ID USB
+(misalnya `[2CA3:1021]` untuk DJI). Tekan **Tab** di wizard untuk berpindah. Pilihan disimpan di `radio.device`; `auto` mendahulukan DJI.
+
+**Manual:**
+
+1. Jalankan `cargo run --release --example rcmon` (atau lihat panel LIVE RADIO di menu), gerakkan satu stik atau switch, dan catat axis yang berubah.
+2. Isi `radio.*` di `fpvi.ini`: `radio.roll`, `radio.pitch`, `radio.throttle`, `radio.yaw`, `radio.aux1` (arm), `radio.aux2` (angle), `radio.aux3` sampai `radio.aux6`.
+   Nilainya `axis0` sampai `axis5`, `-axisN` (dibalik), `buttonN`, atau `none`.
+3. Koreksi per axis bila perlu: `radio.axisN.min`, `.max`, `.center`, `.deadband`.
+
+Catatan:
+- Joystick Windows hanya memberi 6 axis dan 32 tombol. Radio dengan lebih banyak channel perlu memakai tombol untuk switch.
+- Radio dibaca sekitar 500 kali per detik, hanya selama drone terbang.
+- Saat drone di-arm dengan stik, mematikan switch arm selalu men-disarm. Matikan fitur ini dengan `radio.stick_arm = 0`.
+
+## Tombol
+
+| Tombol | Fungsi | Kapan |
+|---|---|---|
+| **Ctrl+Alt+F** | Luncurkan drone, atau mendarat dan kembali ke pemain | selalu |
+| **Ctrl+Alt+D** | Buka atau tutup menu | selalu |
+| **Ctrl+Alt+R** | Kembalikan drone ke titik start, diperbaiki | selalu |
+| **Ctrl+Alt+S** | Jadikan posisi pemain (atau drone saat terbang) titik start | selalu |
+| **Ctrl+Alt+C** | Wizard setup radio | saat tidak terbang |
+| **C** | Ganti kamera: FPV, chase, line of sight | saat terbang |
+| **R** | Sama dengan Ctrl+Alt+R | saat terbang |
+| **Y** | Pindahkan pemain ke posisi drone dan berhenti terbang | saat terbang |
+| **P** | Baling-baling baru | saat terbang |
+
+Tombol tanpa Ctrl+Alt hanya aktif saat drone terbang dan menu tertutup. F8 sampai F12 sengaja tidak dipakai (sudah dipakai mod lain).
+Semuanya bisa diubah di `fpvi.ini` (`key.*`).
+
+**Tanpa radio** (selalu angle): Enter arm, W/S throttle, A/D yaw, panah pitch dan roll, T turtle, B beeper.
+
+## Menu
+
+Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
+
+| Tombol | Fungsi |
+|---|---|
+| Panah atas/bawah | Pilih baris |
+| Panah kiri/kanan atau Enter | Ubah nilai |
+| **Q** / **E** (atau Page Up/Down) | Tab sebelumnya / berikutnya |
+| Esc atau Ctrl+Alt+D | Tutup dan simpan ke `fpvi.ini` |
+
+| Tab | Pengaturan |
+|---|---|
+| **FLY** | Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **VIEW** | Camera, HUD, Stick display, Performance info |
+| **AUDIO** | Motor sound, Volume |
+| **RADIO** | Arm with sticks, Radio setup |
+
+Panel **LIVE RADIO** di sebelah kanan menampilkan controller yang terbaca, dua stik, enam switch, dan kisi tombol secara langsung, di semua tab.
+Mode **Radio** memberi kendali ke switch AUX2 (angle) dan AUX5 (air mode) di radio Anda. Horizon memakai rentang tengah AUX2,
+yang ditambahkan ke Betaflight saat terbang pertama (`aux 6 2 1 1300 1700`).
+
+## Titik start dan reset
+
+Bawaannya drone mulai 2 m di depan karakter. Untuk memakai titik lain:
+
+- **Di tempat Anda berdiri:** tekan **Ctrl+Alt+S**, atau menu FLY, Save start here. Saat drone terbang, posisi drone yang disimpan.
+- **Di peta:** buka peta game, taruh **waypoint**, lalu menu FLY, Start at map waypoint. FPVI memuat peta di sana (sampai 8 detik, Esc membatalkan) dan mencari tanah di bawahnya.
+- Pilih **Start point: Saved point** untuk memakainya. **Forget saved start** menghapusnya.
+
+Titik start sekaligus titik reset (Ctrl+Alt+R). Titik tersimpan di `fpvi.ini` (`spawn.*`). Kalau titiknya jauh, peluncuran menunggu petanya dimuat dulu
+supaya drone tidak jatuh menembus tanah.
+
+## Performa
+
+Beban terbesar adalah cek tabrakan: libfpv meminta sampai 15 sinar uji per frame, dan tiap sinar dijawab oleh game di thread game.
+Di tempat ramai (banyak mobil dan orang) frame rate bisa turun. Aktifkan **VIEW, Performance info** untuk melihat FPS dan biaya cek tabrakan di pojok layar.
+
+**Resolusi tidak bisa diubah dari mod ini.** ViceHook tidak punya perintah untuk itu, dan di VODKA resolusi output hanya dibaca saat game dimulai.
+Kalau terasa berat, pakai menu **F10 milik VODKA** (langsung saat bermain): **Upscaler mode** (quality, balanced, performance) mengatur
+resolusi render internal, dan di sana juga ada jarak detail objek serta kepadatan pejalan kaki dan lalu lintas. Matikan juga frame generation
+(DLSS) saat terbang karena menambah latensi input.
+
+## Masalah umum
+
+| Gejala | Yang dicek |
+|---|---|
+| Tidak ada `fpvi.log` | `ViceHook.dll` belum termuat, atau `FPVI.asi` tidak langsung di dalam `mods`. Lihat `ViceHook.log` di folder yang sama: harus ada baris `plugin FPVI.asi loaded` |
+| Log berisi "libfpv.dll is missing" | `libfpv.dll` harus ada di `mods\FPVI` |
+| Radio tidak terbaca | Radio harus mode **USB Joystick** dan muncul di Pengaturan Windows, Game Controllers. Di wizard tekan **Tab** untuk memilih controller lain |
+| Drone tidak mau arm | HUD menampilkan alasannya. Biasanya throttle belum di bawah, atau switch arm belum di posisi yang dipetakan |
+| Tombol Ctrl+Alt tidak bereaksi | Pastikan jendela game yang aktif (ViceHook hanya menyampaikan tombol saat game fokus). Log mencatat `key: ctrl+alt+...` setiap kali tombol sampai |
+| Kamera miring atau terbalik | Kirim `fpvi.log` dan jelaskan kejadiannya |
+| Frame rate turun | Lihat [Performa](#performa) |
+
+Kalau melapor masalah, sertakan `mods\FPVI\fpvi.log` dan `mods\ViceHook.log`.
+
+## Keterbatasan
+
+- Diuji di VODKA, game build 1.0.2.1. Build game lain belum diuji, dan ViceHook mungkin tidak mengenalinya.
+- Belum ada model 3D drone (kamera chase dan line of sight tidak menampilkan drone), efek lensa fisheye, OSD bergaya Betaflight, balapan, atau trik freestyle.
+- Suara motor tidak mengecil menurut jarak di kamera chase dan LOS.
+- Mode keyboard dan gamepad cadangan libfpv selalu angle.
+- `libfpv.dll` di rilis dibuat dari bwcon/libfpv pada commit `05d11f3` (cabang utama), bukan cabang `sync-1.6.1`.
+
+## Berkas
+
+```
+mods\FPVI.asi
+mods\FPVI\libfpv.dll      mesin penerbangan (Betaflight)
+mods\FPVI\fpvi.ini        pengaturan
+mods\FPVI\fpvi.log        log (kirim ini kalau ada masalah)
+mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
+```
+
+## Build dari source
+
+Butuh Rust (stable, target MSVC).
+
+```powershell
+cargo test                                                    # 70+ test: kalibrasi, arming, menu, tata letak layar
+cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
+cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
+cargo run --release --example rcmon                           # pantau axis dan tombol radio
+```
+
+`libfpv.dll` dibuat dari [bwcon/libfpv](https://github.com/bwcon/libfpv) (submodule di `third_party/libfpv-bwcon`) dengan MSYS2 mingw64
+(gcc, cmake, ninja):
+
+```powershell
+git clone --recurse-submodules https://github.com/abelbrata/fpvi.git
+```
+
+Dua jebakan di Windows: pakai **Git Windows** (bukan Git MSYS2) saat configure agar patch terpasang lengkap
+(`core.autocrlf=false` di submodule `SimITL` dan `betaflight`), dan set `TMP`, `TEMP`, `TMPDIR` ke path berformat Windows saat link.
+`tools\abi_check.c` mencetak ukuran struct libfpv dan harus cocok dengan test di `src\fpv.rs`.
+
+## Kredit dan lisensi
+
+FPVI berlisensi **GPL-3.0-or-later** (lihat [LICENSE](LICENSE)), sama dengan libfpv yang memuat Betaflight.
+Kredit lengkap ada di [THIRD_PARTY.md](THIRD_PARTY.md). Ringkasnya:
+
+- [libfpv](https://github.com/hammerill/libfpv) oleh **hammerill**, dan fork [bwcon/libfpv](https://github.com/bwcon/libfpv) oleh **bwcon**.
+  Memuat [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt, dan Dear ImGui.
+- [ViceHook](https://github.com/0x000NULL/vicehook) oleh **Ethan Aldrich** (MIT): host script dan fungsi yang diikat di `src/hook.rs`.
+- Acuan cara kerja (kamera script, fokus streaming peta, probe tabrakan, memuat libfpv): Vice City FPV dan gtave-fpv oleh **bwcon**, dan gtaiv-fpv oleh **hammerill**.
+  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu, dan tidak menyalin kode mereka.
+- Daftar perintah game (id native) berasal dari ScriptHook VI NativeDB (CC BY 4.0), lewat SDK ViceHook.
+
+FPVI adalah proyek komunitas dan tidak berafiliasi dengan pembuat game, ViceHook, atau libfpv.
