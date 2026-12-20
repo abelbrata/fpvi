@@ -1,34 +1,34 @@
-# Karya pihak ketiga
+# Third-party work
 
-FPVI adalah GPL-3.0-or-later (lihat `LICENSE`). Semua lisensi di bawah ini cocok dengan GPL-3.0.
+FPVI is GPL-3.0-or-later (see `LICENSE`). Every license below works with GPL-3.0.
 
-## Yang dimuat atau disertakan
+## Loaded or shipped
 
-| Karya | Oleh | Lisensi | Dipakai untuk |
+| Work | By | License | Used for |
 |---|---|---|---|
-| [libfpv](https://github.com/hammerill/libfpv) | hammerill | GPL-3.0 | Mesin penerbangan: Betaflight di dalam proses, input radio, suara motor, kamera |
-| [libfpv fork](https://github.com/bwcon/libfpv) | bwcon | GPL-3.0 | Fork yang dipakai. `libfpv.dll` dibuat dari commit `05d11f365ebd4bf94ddff9f5bbddaf0fdf1323e3`. Submodule di `third_party/libfpv-bwcon` |
-| [Betaflight](https://github.com/betaflight/betaflight) | Betaflight contributors | GPL-3.0 | Firmware drone, di dalam libfpv |
-| [SimITL](https://github.com/AJ92/SimITL) | AJ92 | GPL-3.0 | Jembatan Betaflight ke simulator, di dalam libfpv |
-| SDL, libwebsockets, fmt, Dear ImGui | masing-masing penulisnya | zlib, MIT | Di dalam libfpv, lisensinya ada di submodule |
-| [ViceHook](https://github.com/0x000NULL/vicehook) v0.27.1 | Ethan Aldrich | MIT | Host script, tidak disertakan di rilis FPVI. Pengguna mengunduhnya sendiri |
-| Daftar native dari ScriptHook VI NativeDB | ScriptHook VI contributors | CC BY 4.0 | Id fungsi game di `src/natives.rs`, lewat SDK ViceHook |
+| [libfpv](https://github.com/hammerill/libfpv) | hammerill | GPL-3.0 | The flight engine: Betaflight in the process, radio input, motor sound, camera |
+| [libfpv fork](https://github.com/bwcon/libfpv) | bwcon | GPL-3.0 | The fork in use. `libfpv.dll` is built from commit `05d11f365ebd4bf94ddff9f5bbddaf0fdf1323e3`. A submodule at `third_party/libfpv-bwcon` |
+| [Betaflight](https://github.com/betaflight/betaflight) | Betaflight contributors | GPL-3.0 | The drone firmware, inside libfpv |
+| [SimITL](https://github.com/AJ92/SimITL) | AJ92 | GPL-3.0 | The bridge from Betaflight to a simulator, inside libfpv |
+| SDL, libwebsockets, fmt, Dear ImGui | their authors | zlib, MIT | Inside libfpv; the licenses are in the submodule |
+| [ViceHook](https://github.com/0x000NULL/vicehook) v0.27.1 | Ethan Aldrich | MIT | The script host. Not shipped in the FPVI release; users download it from its official release |
+| Natives list from ScriptHook VI NativeDB | ScriptHook VI contributors | CC BY 4.0 | The game's function ids in `src/natives.rs`, through the ViceHook SDK |
 
-`libfpv.dll` di rilis adalah build tanpa perubahan kode dari submodule di atas. Kode sumbernya ada di tautan itu, dan di repo ini sebagai submodule.
+The `libfpv.dll` in the release is an unmodified build of the submodule above. Its source is at that link, and in this repository as a submodule.
 
-## Acuan cara kerja (kode tidak disalin)
+## How it works (no code copied)
 
-FPVI ditulis dari awal dalam Rust. Cara memuat libfpv, kamera script dan urutan sudut Euler, fokus streaming peta, probe tabrakan,
-dan tombol dipelajari dari mod berikut, yang berlisensi GPL-3.0:
+FPVI is written from scratch in Rust. The way libfpv is loaded, the script camera and its Euler order, the map streaming focus, the collision
+probes and the keys were learned from the following GPL-3.0 mods:
 
-| Karya | Oleh |
+| Work | By |
 |---|---|
-| Vice City FPV | bwcon dan para kontributornya |
+| Vice City FPV | bwcon and its contributors |
 | [gtave-fpv](https://github.com/bwcon/gtave-fpv) | bwcon |
 | [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv) | hammerill |
 
-Kredit mereka (NoclipFPV, Printathan, schuberty, DeraFPV, dan lainnya) ada di berkas `THIRD_PARTY.md` proyek Vice City FPV.
+Their own credits (NoclipFPV, Printathan, schuberty, DeraFPV and others) are in the `THIRD_PARTY.md` of the Vice City FPV project.
 
-## Gambar
+## Images
 
-Banner di `docs/media/banner.webp` dibuat dengan alat AI untuk proyek ini.
+The banner in `docs/media/banner.webp` was made with AI tools for this project.

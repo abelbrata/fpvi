@@ -2,11 +2,11 @@
 
 ## 1.0.0
 
-Rilis pertama.
+First release.
 
-- Penerbangan dengan Betaflight asli lewat libfpv, dimuat lewat ViceHook.
-- Radio USB dan remote DJI yang tampil sebagai joystick Windows. Wizard kalibrasi di dalam game dengan pemilihan controller.
-- Menu bertab (FLY, VIEW, AUDIO, RADIO) dengan panel radio hidup. Mode acro (bawaan), angle, horizon, dan radio.
-- Arm dengan switch atau gerakan stik.
-- Titik start: di depan pemain, posisi tersimpan, atau waypoint di peta.
-- HUD, suara motor, kamera FPV, chase, dan line of sight, tampilan performa.
+- Flight on real Betaflight through libfpv, loaded through ViceHook.
+- USB radios and DJI remotes that appear as a Windows joystick. An in-game calibration wizard with controller selection.
+- A tabbed menu (FLY, VIEW, AUDIO, RADIO) with a live radio panel. Acro (default), angle, horizon and radio modes.
+- Arming with a switch or a stick gesture.
+- Start point: in front of the player, a saved position, or a map waypoint.
+- HUD, motor sound, FPV, chase and line-of-sight cameras, and a performance readout.
