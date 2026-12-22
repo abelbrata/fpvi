@@ -146,7 +146,7 @@ impl Item {
             Id::Air => "Air mode keeps the motors spinning at low throttle, for flips and rolls. Radio: your AUX5 switch.",
             Id::Camera => "Which view you see while flying (key C).",
             Id::Angle => "Tilt of the FPV camera. More for fast flying. In flight: Page Up / Page Down, or Ctrl + and Ctrl -.",
-            Id::Gates => "Game: a ring that stands in the world. The others are drawn over the picture and shake with frame generation.",
+            Id::Gates => "All shapes are built from the game's own glowing rings and stand still in the world. Game: with an arrow in it.",
             Id::Start => "Where the drone starts and returns to on reset: in front of you, or the point you saved.",
             Id::SaveHere => "Make your position (or the drone's, while flying) the start point. Also Ctrl+Alt+S.",
             Id::Waypoint => "Put a waypoint on the map first. The drone will start there.",

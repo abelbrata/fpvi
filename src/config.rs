@@ -77,7 +77,7 @@ race.laps      = 3            # 1, 2, 3, 5 or 10
 strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large
 strike.targets = 1            # mark a vehicle to hit
-race.gates     = game         # game (the game's own ring, steady in the world), or drawn by FPVI: square, ring, hexagon, diamond, arch
+race.gates     = game         # game (the game's ring with an arrow), square, ring, hexagon, diamond or arch
 update.mode    = ask          # new versions on GitHub: off, ask (tells you) or auto (installs them)
 
 # ---- start point ----------------------------------------------------------------------------

@@ -149,6 +149,11 @@ fn main() {
         ("race", 1920.0, Id::Arena, false, true),
         ("setup", 1920.0, Id::Update, false, true),
         ("gates", 1920.0, Id::Gates, false, true),
+        ("gates_0", 1920.0, Id::Gates, false, true),
+        ("gates_2", 1920.0, Id::Gates, false, true),
+        ("gates_3", 1920.0, Id::Gates, false, true),
+        ("gates_4", 1920.0, Id::Gates, false, true),
+        ("gates_5", 1920.0, Id::Gates, false, true),
         ("options", 1920.0, Id::Angle, false, true),
         ("kamikaze", 1920.0, Id::Strike, false, true),
         ("narrow", 1080.0, Id::Drone(2), false, true),
@@ -156,6 +161,9 @@ fn main() {
         let mut m = Menu::new(&values);
         m.select(sel);
         m.set(Id::Fly, flying as i32);
+        if let Some(shape) = name.strip_prefix("gates_") {
+            m.set(Id::Gates, shape.parse().unwrap());
+        }
         for _ in 0..40 {
             p.motion.update(0.03, radio.then_some([ch[0], ch[1], ch[2], ch[3]]));
         }

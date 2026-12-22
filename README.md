@@ -225,8 +225,10 @@ your drone in front of the first one. Arm and fly through the first gate: that s
 
 **Gates** chooses how they look:
 
-- **Game** (default): the game's own glowing race gates. They stand in the world and hold perfectly still. They need game build 1.0.2.1; on others FPVI draws the square one.
-- **Square, Ring, Hexagon, Diamond, Arch**: yellow frames drawn by FPVI, the one after in teal. The menu shows the shape you pick, and only the opening you see counts. You see them through trees and buildings, but they are drawn over the finished picture, so they shake a little against it, and clearly so with frame generation (DLSS) on.
+- **Game** (default): the game's own glowing race gate, with an arrow that points the way.
+- **Square, Ring, Hexagon, Diamond, Arch**: frames made of the game's own plain rings. Only the opening you see counts.
+
+All of them stand in the world and hold still, also with frame generation (DLSS). They need game build 1.0.2.1; on others FPVI draws yellow frames over the picture, which shake a little.
 
 <p align="center"><img src="docs/media/ui-gates.webp" alt="The gate shape shown in the RACE tab" width="80%"></p>
 
@@ -333,7 +335,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 110 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 111 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons

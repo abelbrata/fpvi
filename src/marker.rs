@@ -99,7 +99,28 @@ fn aim_fn(h: &Hook) -> Option<AimFn> {
     at.map(|a| unsafe { std::mem::transmute::<usize, AimFn>(a) })
 }
 
-/// Places a gate. None when the game cannot or will not.
+/// Places gate `g` in `shape` (`race::GATES`): the game's ring, a plain one, or a frame of small
+/// plain ones. Empty when the game cannot or will not.
+pub fn create_shape(h: &Hook, shape: i32, g: &Gate, prev: [f32; 3], next: [f32; 3], finish: bool) -> Vec<i32> {
+    let Some(beads) = crate::race::beads(shape) else {
+        return create(h, g, prev, next, finish || shape == 2).into_iter().collect();
+    };
+    let mut ids = Vec::with_capacity(beads.len());
+    for [x, y] in beads {
+        let small = Gate { pos: g.at(x * g.radius, y * g.radius), dir: g.dir, radius: g.radius * crate::race::BEAD };
+        match create(h, &small, prev, next, true) {
+            Some(id) => ids.push(id),
+            None => {
+                log!("race gates: the game stopped after {} small rings", ids.len());
+                ids.drain(..).for_each(|id| remove(h, id));
+                break;
+            }
+        }
+    }
+    ids
+}
+
+/// Places a ring; a `finish` one has no chevron in it. None when the game cannot or will not.
 pub fn create(h: &Hook, g: &Gate, prev: [f32; 3], next: [f32; 3], finish: bool) -> Option<i32> {
     let aim = aim_fn(h)?;
     let v = |p: [f32; 3]| Vec4([p[0], p[1], p[2], 0.0]);

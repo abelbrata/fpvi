@@ -223,8 +223,10 @@ menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang p
 
 **Gates** menentukan bentuk gerbang:
 
-- **Game** (bawaan): gerbang balap menyala milik game. Berdiri di dunia game dan tidak bergerak sama sekali. Butuh game build 1.0.2.1; di build lain FPVI menggambar yang persegi.
-- **Square, Ring, Hexagon, Diamond, Arch**: bingkai kuning buatan FPVI, gerbang sesudahnya teal. Menu menampilkan bentuk yang dipilih, dan hanya bukaan yang terlihat yang dihitung. Terlihat menembus pohon dan gedung, tetapi digambar di atas gambar yang sudah jadi, jadi sedikit bergetar, dan jelas bergetar kalau frame generation (DLSS) aktif.
+- **Game** (bawaan): gerbang balap menyala milik game, dengan panah penunjuk arah.
+- **Square, Ring, Hexagon, Diamond, Arch**: bingkai dari ring polos milik game. Hanya bukaan yang terlihat yang dihitung.
+
+Semuanya berdiri di dunia game dan diam, juga dengan frame generation (DLSS). Butuh game build 1.0.2.1; di build lain FPVI menggambar bingkai kuning di atas layar, yang sedikit bergetar.
 
 <p align="center"><img src="docs/media/ui-gates.webp" alt="The gate shape shown in the RACE tab" width="80%"></p>
 
@@ -331,7 +333,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 110 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 111 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio

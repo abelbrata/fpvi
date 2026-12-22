@@ -31,10 +31,21 @@ fn set_pad(p: Option<[f32; 4]>) {
 
 struct Mark {
     gate: usize,
-    id: i32,
+    shape: i32,
+    /// The game's rings it is made of; none when it had none left for the gate after the next.
+    ids: Vec<i32>,
     look: Look,
     /// Passed: taken away at this time.
     until: Option<Instant>,
+}
+
+impl Mark {
+    fn remove(&self, h: &Hook) {
+        self.ids.iter().for_each(|&id| marker::remove(h, id));
+    }
+    fn set_look(&self, h: &Hook, look: Look) {
+        self.ids.iter().for_each(|&id| marker::set_look(h, id, look));
+    }
 }
 
 /// The race of this flight and the gates the game shows for it.
@@ -250,7 +261,7 @@ impl Game {
     pub(super) fn end_race(&self, h: &Hook) {
         set_pad(None);
         if let Some(c) = self.course.grab().take() {
-            c.marks.iter().for_each(|m| marker::remove(h, m.id));
+            c.marks.iter().for_each(|m| m.remove(h));
             log!("race: over");
         }
     }
@@ -302,7 +313,7 @@ impl Game {
         }
         if event != Event::None {
             for m in c.marks.iter_mut().filter(|m| m.gate == passed && m.until.is_none()) {
-                marker::set_look(h, m.id, Look::Passed);
+                m.set_look(h, Look::Passed);
                 m.until = Some(Instant::now() + std::time::Duration::from_secs(1));
             }
         }
@@ -312,8 +323,9 @@ impl Game {
 
     /// Keeps the game's gates in step with the race. False when FPVI has to draw them.
     fn show_gates(&self, h: &Hook, c: &mut Course) -> bool {
-        if c.refused || settings::GATES.load(Ordering::Relaxed) != 0 {
-            c.marks.drain(..).for_each(|m| marker::remove(h, m.id));
+        let shape = settings::GATES.load(Ordering::Relaxed);
+        if c.refused {
+            c.marks.drain(..).for_each(|m| m.remove(h));
             return false;
         }
         let n = c.race.gates.len();
@@ -322,10 +334,10 @@ impl Game {
         c.marks.retain(|m| {
             let gone = match m.until {
                 Some(t) => Instant::now() >= t,
-                None => Some(m.gate) != next && Some(m.gate) != after,
+                None => m.shape != shape || (Some(m.gate) != next && Some(m.gate) != after) || (m.ids.is_empty() && Some(m.gate) == next),
             };
             if gone {
-                marker::remove(h, m.id);
+                m.remove(h);
             }
             !gone
         });
@@ -333,21 +345,23 @@ impl Game {
             let Some(gate) = gate else { continue };
             if let Some(m) = c.marks.iter_mut().find(|m| m.gate == gate && m.until.is_none()) {
                 if m.look != look {
-                    marker::set_look(h, m.id, look);
+                    m.set_look(h, look);
                     m.look = look;
                 }
                 continue;
             }
             let g = &c.race.gates;
             let finish = !c.race.circuit && gate == n - 1;
-            let Some(id) = marker::create(h, &g[gate], g[(gate + n - 1) % n].pos, g[(gate + 1) % n].pos, finish) else {
+            let ids = marker::create_shape(h, shape, &g[gate], g[(gate + n - 1) % n].pos, g[(gate + 1) % n].pos, finish);
+            if ids.is_empty() && look == Look::Next {
                 log!("race: FPVI draws the gates");
                 c.refused = true;
-                c.marks.drain(..).for_each(|m| marker::remove(h, m.id));
+                c.marks.drain(..).for_each(|m| m.remove(h));
                 return false;
-            };
-            marker::set_look(h, id, look);
-            c.marks.push(Mark { gate, id, look, until: None });
+            }
+            let m = Mark { gate, shape, ids, look, until: None };
+            m.set_look(h, look);
+            c.marks.push(m);
         }
         true
     }

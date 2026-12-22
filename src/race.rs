@@ -125,6 +125,49 @@ pub fn outline(shape: i32) -> Vec<[f32; 2]> {
     }
 }
 
+/// Radius of the small rings a shape is strung from, against the gate's own.
+pub const BEAD: f32 = 0.25;
+
+/// Where the small rings of a shape stand, around its opening. None: one big ring is the shape.
+pub fn beads(shape: i32) -> Option<Vec<[f32; 2]>> {
+    if !(1..GATES.len() as i32).contains(&shape) || shape == 2 {
+        return None;
+    }
+    let p: Vec<[f32; 2]> = outline(shape).iter().map(|q| q.map(|v| v * (1.0 + BEAD * 0.8))).collect();
+    let n = p.len();
+    let sub = |a: [f32; 2], b: [f32; 2]| [a[0] - b[0], a[1] - b[1]];
+    let len = |a: [f32; 2]| a[0].hypot(a[1]);
+    // From one sharp corner to the next, so every corner gets a ring and curves are followed.
+    let sharp: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let (u, v) = (sub(p[i], p[(i + n - 1) % n]), sub(p[(i + 1) % n], p[i]));
+            (u[0] * v[0] + u[1] * v[1]) / (len(u) * len(v)) < 0.8
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (k, &from) in sharp.iter().enumerate() {
+        let to = sharp[(k + 1) % sharp.len()] + if k + 1 == sharp.len() { n } else { 0 };
+        let total: f32 = (from..to).map(|i| len(sub(p[(i + 1) % n], p[i % n]))).sum();
+        let steps = (total / (BEAD * 2.2)).round().max(1.0) as usize;
+        let mut i = from;
+        let mut before = 0.0;
+        for s in 0..steps {
+            let at = total * s as f32 / steps as f32;
+            loop {
+                let l = len(sub(p[(i + 1) % n], p[i % n]));
+                if at <= before + l || i + 1 >= to {
+                    let (a, b, t) = (p[i % n], p[(i + 1) % n], ((at - before) / l).clamp(0.0, 1.0));
+                    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                    break;
+                }
+                before += l;
+                i += 1;
+            }
+        }
+    }
+    Some(out)
+}
+
 /// Is (`x`, `y`) in the opening, with a tenth to spare?
 pub fn through(shape: i32, x: f32, y: f32) -> bool {
     let p = outline(shape);
@@ -493,6 +536,20 @@ mod tests {
         // Past the slanted side of a diamond is a miss, in the corner of a square it is not.
         assert!(through(1, 0.95, 0.95) && !through(4, 0.95, 0.95) && !through(2, 0.95, 0.95) && !through(5, 0.95, 0.95));
         assert!(through(5, 0.95, -0.95));
+    }
+
+    #[test]
+    fn small_rings_stand_around_the_opening_without_touching() {
+        for shape in 0..GATES.len() as i32 {
+            let Some(b) = beads(shape) else { assert!(shape == 0 || shape == 2); continue };
+            assert!((8..=18).contains(&b.len()), "{shape}: {}", b.len());
+            for (i, p) in b.iter().enumerate() {
+                let near = b.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, q)| (p[0] - q[0]).hypot(p[1] - q[1])).fold(9.0, f32::min);
+                assert!((BEAD * 1.8..BEAD * 2.8).contains(&near), "{shape} ring {i}: {near}");
+                // The middle of each lies on or outside the frame.
+                assert!(!through(shape, p[0], p[1]), "{shape} ring {i}");
+            }
+        }
     }
 
     #[test]

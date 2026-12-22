@@ -256,9 +256,22 @@ fn draw_arena_panel(ui: &Ui, ar: Area, menu: &Menu, best: Option<f64>) {
     if menu.current().id == crate::menu::Id::Gates {
         // The gate instead of the course while its shape is chosen.
         let shape = menu.value(crate::menu::Id::Gates).clamp(0, crate::race::GATES.len() as i32 - 1);
-        let (look, color, who) = if shape == 0 { (2, 0xff5fb8ff, "The game's own ring, stands in the world") } else { (shape, 0xffd23fff, "Drawn by FPVI") };
-        let (cx, cy, k) = (ar.x + ar.w / 2.0, ar.y + ar.h * 0.52, ar.h * 0.21);
-        gate_art(ui, look, 0.09, color, true, &|[x, y]| Some([cx + x * k, cy - y * k]));
+        let (cx, cy, k) = (ar.x + ar.w / 2.0, ar.y + ar.h * 0.52, ar.h * 0.19);
+        let color = 0xff5fb8ff;
+        // The game's rings, as they stand in the world.
+        let hoop = |x: f32, y: f32, r: f32| gate_art(ui, 2, (0.012 / (k * r)).min(0.4), color, false, &|[u, v]| Some([cx + (x + u * r) * k, cy - (y + v * r) * k]));
+        match crate::race::beads(shape) {
+            Some(b) => b.iter().for_each(|p| hoop(p[0], p[1], crate::race::BEAD * 0.9)),
+            None => hoop(0.0, 0.0, 1.0),
+        }
+        if shape == 0 {
+            for d in [0.0, 0.3] {
+                for s in [-1.0, 1.0] {
+                    ui.poly(&[[s * 0.4, d - 0.35], [0.0, d], [0.0, d - 0.16], [s * 0.4, d - 0.51]].map(|[x, y]| [cx + x * k, cy - y * k]), color);
+                }
+            }
+        }
+        let who = "Made of the game's own rings";
         ui.title(crate::race::GATES[shape as usize], ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner);
         ui.fit(who, cx, ar.bottom() - 0.034, 0.0165, ui::DIM, 1, inner);
         return;
