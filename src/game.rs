@@ -88,6 +88,8 @@ struct Flight {
     boom: Option<modes::Boom>,
     /// The speed one frame ago: an impact has taken most of it already.
     last_speed: f32,
+    /// A new drone that has to be disarmed first: held where it stands until it is. Since when, and where.
+    fresh: Option<(Instant, Point)>,
     /// Seconds it has been lying on its back.
     on_back: f32,
     /// What the outside cameras see.
@@ -446,6 +448,7 @@ impl Game {
             fps: 0.0,
             probes: 0,
             probe_ms: 0.0,
+            fresh: None,
             on_back: 0.0,
             body: Default::default(),
             going: None,
@@ -561,13 +564,38 @@ impl Game {
         self.put_drone(h, f, start);
     }
 
+    /// Another drone of the same kind at `to`, with its motors standing. A reset alone keeps them turning,
+    /// and disarmed nothing holds the drone level while they run down: it throws itself on its back.
+    fn renew(&self, api: &Api, f: &mut Flight, to: Point) {
+        let preset = CString::new(drones::get(settings::drone()).file).unwrap_or_default();
+        let mut desc: fpv::DroneDesc = unsafe { std::mem::zeroed() };
+        unsafe { (api.fpv_drone_desc_defaults)(&mut desc) };
+        desc.preset = preset.as_ptr();
+        desc.position = to.pos;
+        desc.rotation = spawn::rotation(to.heading);
+        desc.pilot_position = f.home;
+        unsafe {
+            (api.fpv_drone_delete)(f.drone);
+            let r = (api.fpv_drone_create)(&desc, &mut f.drone);
+            if r != fpv::OK {
+                log!("new drone: {} ({})", api.result_string(r), api.last_error());
+            }
+        }
+        f.first_sim = None;
+    }
+
     fn place_drone(&self, h: &Hook, f: &mut Flight, to: Point) {
         let Some(api) = self.api() else { return };
         nat::set_focus(h, to.pos, [0.0; 3]);
         nat::request_collision(h, to.pos);
-        unsafe {
-            (api.fpv_drone_repair)(f.drone);
-            (api.fpv_drone_reset)(f.drone, &to.pos, &spawn::rotation(to.heading));
+        if f.fresh.is_some() {
+            f.fresh = Some((Instant::now(), to));
+            self.renew(api, f, to);
+        } else {
+            unsafe {
+                (api.fpv_drone_repair)(f.drone);
+                (api.fpv_drone_reset)(f.drone, &to.pos, &spawn::rotation(to.heading));
+            }
         }
         f.first_sim = None;
         f.last_speed = 0.0;
@@ -1249,7 +1277,9 @@ impl Game {
             }
             setup_modes(api); // a preset can bring its own Betaflight settings
             // libfpv disarms on a swap. In the air that is a crash, so the new drone waits at the start.
-            input::forget_arming();
+            input::disarm(f.frame.armed());
+            f.fresh = Some((Instant::now(), Point { pos: f.spawn_pos, heading: 0.0 }));
+            settings::set_drone(n);
             self.respawn(h, f);
             self.still.grab().run_until = Some(Instant::now() + std::time::Duration::from_millis(600));
             h.notify("FPVI: new drone at the start point. Arm it again to fly");
@@ -1514,6 +1544,15 @@ impl Game {
         }
 
         f.stalled = 0.0;
+        if let Some((since, to)) = f.fresh {
+            if f.frame.armed() && since.elapsed().as_secs_f32() < 1.0 {
+                unsafe { (api.fpv_drone_reset)(f.drone, &to.pos, &spawn::rotation(to.heading)) };
+            } else {
+                f.fresh = None;
+                self.renew(api, f, to);
+                return;
+            }
+        }
 
         // Stream the map, collision and traffic around the drone, not the pilot.
         nat::set_focus(h, f.frame.position, f.frame.velocity);

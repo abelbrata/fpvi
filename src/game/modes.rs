@@ -491,8 +491,9 @@ impl Game {
             self.next_target();
             // It is a new drone, so it stands still with its motors off until the pilot arms it,
             // also when the arm switch is still on from the last one.
-            input::disarm();
+            input::disarm(true);
             let start = Point { pos: f.spawn_pos, heading: f.spawn_heading() };
+            f.fresh = Some((Instant::now(), start));
             self.put_drone(h, f, start);
             h.notify("FPVI: new drone at the start. Switch arm off and on again to fly");
             return true;

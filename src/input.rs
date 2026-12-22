@@ -304,19 +304,16 @@ pub fn stop_radio() {
     }
 }
 
-/// Forgets that the sticks armed the drone, so a swapped one waits for a new gesture.
-pub fn forget_arming() {
-    REARM.store(true, Ordering::Release);
-}
-
 /// Motors off, for a new drone after a blast: it stays disarmed until the arm switch has been off
 /// (or the sticks or Enter arm it again).
-pub fn disarm() {
+/// `armed`: it is armed now, so on the keyboard Enter has to be pressed once.
+pub fn disarm(armed: bool) {
+    ENTER.store(armed, Ordering::Relaxed);
     DISARM.store(true, Ordering::Release);
 }
 
 static DISARM: AtomicBool = AtomicBool::new(false);
-static REARM: AtomicBool = AtomicBool::new(false);
+static ENTER: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static RADIO_THREAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
 
@@ -343,10 +340,6 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
             last = std::time::Instant::now();
             std::thread::sleep(Duration::from_millis(50));
             continue;
-        }
-        if REARM.swap(false, Ordering::AcqRel) {
-            arming.reset();
-            flip = Default::default();
         }
         let disarm = DISARM.swap(false, Ordering::AcqRel);
         if disarm {
@@ -405,7 +398,7 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
                 last_scan = std::time::Instant::now();
             }
             // The keyboard flies, and it flew armed: Enter turns that off.
-            None if disarm => unsafe {
+            None if disarm && ENTER.load(Ordering::Relaxed) => unsafe {
                 (api.fpv_input_key)(crate::fpv::key::ENTER, 1);
                 std::thread::sleep(Duration::from_millis(60));
                 (api.fpv_input_key)(crate::fpv::key::ENTER, 0);

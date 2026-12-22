@@ -2,7 +2,7 @@
 //! shortcuts in flight, a race, a kamikaze run, and the way back to the player.
 //!
 //!   cargo build --release && cargo build --release --examples
-//!   target/release/examples/mockgame.exe <fpvi.dll> <libfpv.dll> [race|kamikaze|turtle]
+//!   target/release/examples/mockgame.exe <fpvi.dll> <libfpv.dll> [race|kamikaze|turtle|blasts]
 
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -225,6 +225,68 @@ fn kamikaze(m: &mut Mock) {
     m.check("and back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
 }
 
+/// Blast after blast with the motors at full power: every new drone has to stand on its feet.
+fn blasts(m: &mut Mock) {
+    m.combo(b'D');
+    for _ in 0..2 { m.tap(b'E'); }
+    m.tap(0x20);
+    m.check("kamikaze starts", m.until(8.0, || m.sees("CHARGE SAFE")));
+    m.wait(0.5);
+    let home = m.st();
+    for (n, roll) in [(1, 0.8), (2, -0.8), (3, 0.3)] {
+        m.arm();
+        let t = Instant::now();
+        while !m.sees("CHARGE LIVE") && t.elapsed().as_secs_f32() < 6.0 {
+            m.sticks([0.0, 0.3, 0.3, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+            m.wait(0.01);
+        }
+        // Set off in a hard roll, when the four motors turn at very different speeds.
+        for _ in 0..8 {
+            m.sticks([roll, 0.8, 0.9, 0.9, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
+            m.wait(0.01);
+        }
+        m.tap(b'X');
+        let bang = m.until(1.5, || m.sees("DETONATED") || m.sees("TARGET HIT"));
+        // What the radio thread sends from now on.
+        m.sticks([0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        let new = m.until(12.0, || m.sees("CHARGE SAFE"));
+        let (mut worst, mut far) = (0f32, 0f32);
+        let t = Instant::now();
+        while t.elapsed().as_secs_f32() < 2.5 {
+            let s = m.st();
+            worst = worst.max(s[4].abs());
+            far = far.max((s[0] - home[0]).hypot(s[1] - home[1]).max((s[2] - home[2]).abs()));
+            m.wait(0.01);
+        }
+        m.check(&format!("blast {n}: the new drone stands still (rolled {:.0} deg, moved {far:.2} m)", worst.to_degrees()), bang && new && worst < 0.1 && far < 0.15 && !m.sees("UPSIDE DOWN"));
+    }
+    // Another drone picked in the air is a new one too.
+    m.arm();
+    let t = Instant::now();
+    while t.elapsed().as_secs_f32() < 0.8 {
+        m.sticks([0.6, 0.5, 0.4, 0.5, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        m.wait(0.01);
+    }
+    m.tap(b'M');
+    m.tap(b'E');
+    m.tap(0x28);
+    m.tap(0x0D);
+    m.sticks([0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+    m.check("another drone is picked", m.log().contains("drone type: 5 inch Racer 6S"));
+    m.wait(0.8);
+    m.tap(b'M');
+    let mut worst = 0f32;
+    let t = Instant::now();
+    while t.elapsed().as_secs_f32() < 2.5 {
+        worst = worst.max(m.st()[4].abs());
+        m.wait(0.01);
+    }
+    let s = m.st();
+    m.check(&format!("it stands at the start (rolled {:.0} deg)", worst.to_degrees()), worst < 0.1 && (s[0] - home[0]).hypot(s[1] - home[1]) < 0.3);
+    let armed = m.arm();
+    m.check("and arms", armed);
+}
+
 /// Rolls the drone over in acro, drops it on its back and gets it up again with T.
 fn turtle(m: &mut Mock) {
     m.combo(b'F');
@@ -287,8 +349,8 @@ fn main() {
     load(&dir.join("FPVI.asi"));
     m.check("the plugin runs", m.until(5.0, || m.log().contains("script running")));
 
-    if part == "turtle" {
-        turtle(&mut m);
+    if part == "turtle" || part == "blasts" {
+        if part == "turtle" { turtle(&mut m) } else { blasts(&mut m) }
         println!("{} failed", m.bad.get());
         std::process::exit((m.bad.get() > 0) as i32);
     }
