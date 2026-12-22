@@ -40,14 +40,21 @@ unsafe extern "C" fn script_main() {
     input::install(cfg.clone());
     log!("fpvi script running (ViceHook {:06X}, game {})", unsafe { (h.hook_version)() }, unsafe { (h.game_version)() });
     let spawn = cfg.spawn;
-    let game = GAME.get_or_init(|| Game { cfg, mod_dir, wizard: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), menu_radio: std::sync::Mutex::new(Default::default()), spawn: std::sync::Mutex::new(spawn), pending: std::sync::Mutex::new(None) });
+    let game = GAME.get_or_init(|| Game { cfg, mod_dir, wizard: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), menu_radio: std::sync::Mutex::new(Default::default()), spawn: std::sync::Mutex::new(spawn), pending: Default::default(), preview: Default::default(), switched: Default::default() });
     loop {
         let ok = catch_unwind(AssertUnwindSafe(|| game.tick(h)));
         if ok.is_err() {
-            log!("panic in tick: landing");
-            let _ = catch_unwind(AssertUnwindSafe(|| game.stop(h)));
+            log!("panic in tick: closing everything and giving the player back");
+            let _ = catch_unwind(AssertUnwindSafe(|| game.recover(h)));
         }
         h.wait(0);
+    }
+}
+
+/// ViceHook runs this on the script thread before a reload (Insert) unloads the DLL.
+unsafe extern "C" fn unloading() {
+    if let (Some(h), Some(game)) = (hook::get(), GAME.get()) {
+        let _ = catch_unwind(AssertUnwindSafe(|| game.shut_down(h)));
     }
 }
 
@@ -64,6 +71,7 @@ pub extern "system" fn DllMain(module: HMODULE, reason: u32, reserved: *mut c_vo
                 Ok(h) => unsafe {
                     (h.script_register)(module, script_main);
                     (h.key_register)(input::on_key);
+                    h.on_unload(module, unloading);
                 },
                 Err(e) => log!("not started: {e}"),
             }

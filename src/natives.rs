@@ -10,6 +10,7 @@ const PLAYER_PED_ID: u64 = 0x6471F11FF69D8A77;
 const GET_ENTITY_COORDS: u64 = 0x6C660BB25792A0F9;
 const GET_ENTITY_HEADING: u64 = 0x91D0AAF83DCF226A;
 const IS_ENTITY_DEAD: u64 = 0x18AFB44582A4E077;
+const GET_VEHICLE_PED_IS_USING: u64 = 0xE5D157829F6B52FE;
 const FREEZE_ENTITY_POSITION: u64 = 0x294E68AB82610485;
 const SET_ENTITY_INVINCIBLE: u64 = 0x3BD903475A3C78C9;
 const SET_ENTITY_COORDS: u64 = 0xF9F5FD94F97BC258;
@@ -60,7 +61,16 @@ pub fn is_dead(h: &Hook, e: Entity) -> bool {
     h.call(IS_ENTITY_DEAD, &[e.0, e.1])[0] as u32 != 0
 }
 
+/// The vehicle the ped sits in; an invalid entity when on foot.
+pub fn vehicle_of(h: &Hook, ped: Entity) -> Entity {
+    let r = h.call(GET_VEHICLE_PED_IS_USING, &[ped.0, ped.1, b(false)]);
+    Entity(r[0], r[1])
+}
+
 pub fn freeze(h: &Hook, e: Entity, on: bool) {
+    if !e.valid() {
+        return;
+    }
     h.call(FREEZE_ENTITY_POSITION, &[e.0, e.1, b(on)]);
 }
 

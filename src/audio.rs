@@ -3,6 +3,7 @@
 //! 46 ms is queued and the sound follows the throttle closely.
 
 use crate::fpv::Api;
+use crate::game::Grab;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -31,7 +32,7 @@ pub fn to_pcm(src: &[f32], dst: &mut [i16]) {
 
 /// Starts the sound thread. Does nothing if it already runs.
 pub fn start(api: &'static Api, volume: f32) {
-    let mut slot = THREAD.lock().unwrap();
+    let mut slot = THREAD.grab();
     if slot.is_some() {
         return;
     }
@@ -47,7 +48,7 @@ pub fn start(api: &'static Api, volume: f32) {
 /// Stops the thread and waits for it. Call before the drone is deleted.
 pub fn stop() {
     RUN.store(false, Ordering::Release);
-    if let Some(t) = THREAD.lock().unwrap().take() {
+    if let Some(t) = THREAD.grab().take() {
         let _ = t.join();
         crate::log!("audio: stopped");
     }

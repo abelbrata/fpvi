@@ -7,7 +7,7 @@ use crate::fpv::{self, Frame};
 use crate::game::View;
 use crate::menu::{Kind, Menu, TABS};
 use crate::rc::{self, Device, Snapshot, Source};
-use crate::ui::{self, Ui};
+use crate::ui::{self, Area, Ui};
 
 pub fn source_name(s: &Source) -> String {
     match s {
@@ -39,7 +39,7 @@ pub fn draw_wizard(ui: &Ui, w: &Wizard, dev: &Device, snap: &Snapshot, count: us
     let ar = ui.card(1.14, 0.70, 0.15);
     let pad = 0.03;
     let inner = ar.w - 2.0 * pad;
-    ui.fit("RADIO SETUP", ar.x + pad, ar.y + 0.022, 0.03, ui::TEXT, 0, inner * 0.3);
+    ui.title("Radio setup", ar.x + pad, ar.y + 0.020, 0.034, ui::TEXT, 0, inner * 0.36);
     ui.fit(&dev.label(), ar.right() - pad, ar.y + 0.032, 0.017, ui::DIM, 2, inner * 0.6);
 
     let (n, total) = w.progress();
@@ -74,9 +74,9 @@ pub fn draw_wizard(ui: &Ui, w: &Wizard, dev: &Device, snap: &Snapshot, count: us
         let y = by + i as f32 * 0.056;
         let found = w.found().iter().find(|(s, _)| s == step).map(|(_, src)| *src);
         let current = w.step == *step;
-        ui.rect(lx, y, lw, 0.048, if current { ui::alpha(ui::ACCENT, 0x22) } else { ui::BG_SOFT });
+        ui.round(lx, y, lw, 0.048, 0.010, if current { ui::alpha(ui::ACCENT, 0x22) } else { ui::BG_SOFT });
         if current {
-            ui.rect(lx, y, 0.004, 0.048, ui::ACCENT);
+            ui.ring(lx, y, lw, 0.048, 0.010, ui::ACCENT);
         }
         ui.fit(name, lx + 0.02, y + 0.012, 0.022, if current { ui::TEXT } else { ui::DIM }, 0, lw * 0.5);
         let (txt, col) = match found {
@@ -133,7 +133,7 @@ pub fn draw_radio_check(ui: &Ui, dev: &Device, snap: &Snapshot, ch: &[f32; rc::C
     let ar = ui.card(1.0, 0.64, 0.18);
     let pad = 0.03;
     let inner = ar.w - 2.0 * pad;
-    ui.fit("RADIO CHECK", ar.x + pad, ar.y + 0.022, 0.03, ui::TEXT, 0, inner * 0.3);
+    ui.title("Radio check", ar.x + pad, ar.y + 0.020, 0.034, ui::TEXT, 0, inner * 0.36);
     ui.fit(&dev.label(), ar.right() - pad, ar.y + 0.032, 0.017, ui::DIM, 2, inner * 0.6);
     ui.fit("Saved. Move everything: it must follow.", ar.x + pad, ar.y + 0.066, 0.018, ui::DIM, 0, inner);
 
@@ -169,11 +169,11 @@ pub struct RadioLive {
 
 /// Rows the left column is laid out for; no tab has more (see `menu::MAX_ROWS`).
 const ROWS: usize = crate::menu::MAX_ROWS;
-const ROW_H: f32 = 0.058;
+const ROW_H: f32 = 0.056;
 
 pub const MENU_W: f32 = 1.44;
-pub const MENU_H: f32 = 0.74;
-pub const MENU_TOP: f32 = 0.13;
+pub const MENU_H: f32 = 0.70;
+pub const MENU_TOP: f32 = 0.15;
 
 /// Cuts `s` into lines no wider than `max_w`, at spaces.
 fn wrap(s: &str, size: f32, max_w: f32) -> Vec<String> {
@@ -194,132 +194,213 @@ fn wrap(s: &str, size: f32, max_w: f32) -> Vec<String> {
     lines
 }
 
-/// The on/off switch: a track with a knob that sits left (off) or right (on).
-fn toggle(ui: &Ui, right: f32, y: f32, on: bool, selected: bool) {
-    let (w, h) = (0.066, 0.028);
+/// The on/off switch: a pill with a knob that sits left (off) or right (on).
+fn toggle(ui: &Ui, right: f32, y: f32, on: bool) {
+    let (w, h) = (0.058, 0.028);
     let x = right - w;
-    let track = if on { ui::ON } else if selected { ui::alpha(0x0b0f14ff, 0xaa) } else { ui::OFF };
-    ui.rect(x, y, w, h, track);
+    ui.round(x, y, w, h, h / 2.0, if on { ui::ACCENT } else { 0x323d4bff });
     let k = h - 0.008;
-    ui.rect(if on { x + w - k - 0.004 } else { x + 0.004 }, y + 0.004, k, k, if selected && !on { ui::TEXT } else if on { 0x0b0f14ff } else { ui::DIM });
+    ui.round(if on { x + w - k - 0.004 } else { x + 0.004 }, y + 0.004, k, k, k / 2.0, if on { DARK } else { ui::DIM });
 }
 
 /// A 0..10 bar with its value to the left.
-fn slider(ui: &Ui, right: f32, y: f32, v: i32, selected: bool, text: &str) {
-    let (w, h) = (0.15, 0.012);
+fn slider(ui: &Ui, right: f32, y: f32, v: i32, text: &str) {
+    let (w, h) = (0.15, 0.008);
     let x = right - w;
-    ui.rect(x, y + 0.008, w, h, if selected { ui::alpha(0x0b0f14ff, 0x88) } else { ui::OFF });
-    ui.rect(x, y + 0.008, w * v.clamp(0, 10) as f32 / 10.0, h, if selected { 0x0b0f14ff } else { ui::ACCENT });
-    ui.text(text, x - 0.014, y, 0.022, if selected { 0x0b0f14ff } else { ui::TEXT }, 2);
+    let at = w * v.clamp(0, 10) as f32 / 10.0;
+    ui.round(x, y + 0.010, w, h, h / 2.0, 0x323d4bff);
+    ui.round(x, y + 0.010, at, h, h / 2.0, ui::ACCENT);
+    let k = 0.018;
+    ui.round(x + (at - k / 2.0).clamp(0.0, w - k), y + 0.005, k, k, k / 2.0, ui::TEXT);
+    ui.text(text, x - 0.014, y + 0.001, 0.020, ui::TEXT, 2);
 }
 
-pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>) {
+/// Dark text on an accent background.
+const DARK: u32 = 0x0b0f14ff;
+
+/// The menu's drone picture: a texture of it, or None when this ViceHook cannot show one.
+pub struct DroneView {
+    pub texture: Option<i32>,
+}
+
+/// The chosen drone, moving with the sticks, with its numbers.
+fn draw_drone_panel(ui: &Ui, ar: Area, menu: &Menu, view: &DroneView, radio: Option<&RadioLive>) {
+    let ip = 0.018;
+    let inner = ar.w - 2.0 * ip;
+    let n = menu.shown_drone();
+    let d = crate::drones::get(n);
+    let in_use = menu.value(crate::menu::Id::Drone(n as u8)) != 0;
+    ui.title(d.name, ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner * 0.72);
+    let tag = if in_use { "IN USE" } else { "PREVIEW" };
+    ui.fit(tag, ar.right() - ip, ar.y + 0.020, 0.013, if in_use { ui::ACCENT } else { ui::WARN }, 2, inner * 0.26);
+
+    // The picture is 3:2 and fills the middle.
+    let spec_h = 0.052;
+    let (top, bottom) = (ar.y + 0.046, ar.bottom() - spec_h - 0.012);
+    let h = (bottom - top).min(ar.w / 1.5);
+    let w = h * 1.5;
+    let (ix, iy) = (ar.x + (ar.w - w) / 2.0, top + (bottom - top - h) / 2.0);
+    match view.texture {
+        Some(t) => ui.image(t, ix, iy, w, h),
+        None => ui.fit("The preview needs ViceHook 0.15 or newer", ar.x + ar.w / 2.0, iy + h / 2.0, 0.017, ui::DIM, 1, inner),
+    }
+    // The sticks that move it, in the lower corners.
+    let g = (ar.w * 0.115).clamp(0.05, 0.078);
+    let gy = bottom - g - 0.004;
+    match radio {
+        Some(r) => {
+            ui.gimbal(ar.x + ip, gy, g, r.ch[3], r.ch[2], "");
+            ui.gimbal(ar.right() - ip - g, gy, g, r.ch[0], r.ch[1], "");
+        }
+        None => ui.fit("Plug in a radio to move it", ar.x + ar.w / 2.0, bottom - 0.016, 0.014, ui::DIM, 1, inner),
+    }
+
+    // Numbers.
+    let cells = [("MOTOR", d.motor.to_string()), ("PROP", format!("{} in", d.prop_inch)), ("BATTERY", d.battery.to_string()), ("SIZE", format!("{:.0} mm", d.wheelbase_mm()))];
+    let widths = [0.31, 0.17, 0.32, 0.20];
+    let y = ar.bottom() - spec_h - 0.004;
+    ui.rect(ar.x + ip, y, inner, 0.0012, ui::LINE);
+    let mut x = ar.x + ip;
+    for ((name, value), share) in cells.iter().zip(widths) {
+        let w = inner * share;
+        ui.fit(name, x, y + 0.009, 0.0115, ui::DIM, 0, w - 0.008);
+        ui.fit(value, x, y + 0.024, 0.0165, ui::TEXT, 0, w - 0.008);
+        x += w;
+    }
+}
+
+/// The radio: both sticks, the switches and the buttons.
+fn draw_radio_panel(ui: &Ui, ar: Area, radio: Option<&RadioLive>) {
+    let Area { x: rx, y: top, w: rw, h: rh } = ar;
+    let ip = 0.018;
+    ui.title("Live radio", rx + ip, top + 0.012, 0.026, ui::TEXT, 0, rw * 0.34);
+    let Some(r) = radio else {
+        ui.fit("No radio found", rx + rw / 2.0, top + rh / 2.0 - 0.03, 0.026, ui::WARN, 1, rw - 2.0 * ip);
+        ui.fit("Plug it in, set USB mode to Joystick", rx + rw / 2.0, top + rh / 2.0 + 0.008, 0.017, ui::DIM, 1, rw - 2.0 * ip);
+        return;
+    };
+    ui.fit(&r.dev.label(), rx + rw - ip, top + 0.019, 0.013, ui::DIM, 2, rw * 0.58);
+    let gz = ((rw - 2.0 * ip - 0.04) / 2.0).clamp(0.08, 0.17);
+    let gy = top + 0.05;
+    let gx = rx + (rw - 2.0 * gz - 0.04) / 2.0;
+    ui.gimbal(gx, gy, gz, r.ch[3], r.ch[2], "");
+    ui.fit("YAW / THR", gx + gz / 2.0, gy + gz + 0.004, 0.013, ui::DIM, 1, gz + 0.03);
+    ui.gimbal(gx + gz + 0.04, gy, gz, r.ch[0], r.ch[1], "");
+    ui.fit("ROLL / PITCH", gx + gz + 0.04 + gz / 2.0, gy + gz + 0.004, 0.013, ui::DIM, 1, gz + 0.03);
+    let sy = gy + gz + 0.03;
+    let names = ["ARM", "ANGLE", "AUX3", "AUX4", "AUX5", "AUX6"];
+    let cw = (rw - 2.0 * ip - 0.02) / 3.0;
+    for (i, name) in names.iter().enumerate() {
+        let (col, row) = ((i % 3) as f32, (i / 3) as f32);
+        ui.chip(rx + ip + col * (cw + 0.01), sy + row * 0.04, cw, 0.032, r.ch[4 + i] > 0.0, name);
+    }
+    let by = sy + 0.088;
+    let left = (top + rh - 0.012) - by;
+    if left > 0.03 {
+        let more = draw_buttons(ui, rx + ip, by, rw - 2.0 * ip, left, r.dev.buttons, r.snap.buttons);
+        if more > 0 {
+            ui.fit(&format!("+{more}"), rx + rw - ip, by + left - 0.02, 0.014, ui::DIM, 2, 0.1);
+        }
+    }
+}
+
+pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, drone: &DroneView) {
     let ar = ui.card(MENU_W, MENU_H, MENU_TOP);
     let pad = 0.032;
     let inner = ar.w - 2.0 * pad;
-    let dark = 0x0b0f14ff;
+    let lx = ar.x + pad;
 
-    // Header.
-    ui.fit("FPVI", ar.x + pad, ar.y + 0.022, 0.04, ui::TEXT, 0, inner * 0.3);
-    ui.fit(if flying { "FLYING" } else { "ON FOOT" }, ar.right() - pad, ar.y + 0.036, 0.017, ui::DIM, 2, inner * 0.2);
+    // Header: the name, and whether the drone flies.
+    ui.title("FPVI", lx, ar.y + 0.020, 0.044, ui::TEXT, 0, inner * 0.3);
+    let (state, sc) = if flying { ("FLYING", ui::ON) } else { ("ON FOOT", ui::DIM) };
+    let sw = ui::text_w(state, 0.015) + 0.044;
+    let sx = ar.right() - pad - sw;
+    ui.round(sx, ar.y + 0.029, sw, 0.030, 0.015, ui::alpha(sc, 0x24));
+    ui.round(sx + 0.013, ar.y + 0.040, 0.008, 0.008, 0.004, sc);
+    ui.text(state, sx + 0.029, ar.y + 0.0365, 0.015, sc, 0);
 
-    // Tabs.
-    let tw = (inner / TABS.len() as f32).min(0.2);
-    let tx = ar.x + (ar.w - tw * TABS.len() as f32) / 2.0;
-    let ty = ar.y + 0.09;
+    // Tabs: pills in a track.
+    let tw = inner / TABS.len() as f32;
+    let ty = ar.y + 0.086;
+    ui.round(lx, ty, inner, 0.044, 0.022, 0x0a0e13cc);
     for (i, name) in TABS.iter().enumerate() {
+        let x = lx + tw * i as f32;
         let sel = i == menu.tab;
-        let cx = tx + tw * (i as f32 + 0.5);
-        ui.fit(name, cx, ty, 0.026, if sel { ui::TEXT } else { ui::DIM }, 1, tw - 0.02);
         if sel {
-            ui.rect(cx - (tw - 0.04) / 2.0, ty + 0.039, tw - 0.04, 0.004, ui::ACCENT);
+            ui.fade(x + 0.004, ty + 0.004, tw - 0.008, 0.036, 0.018, 0x46f5d9ff, 0x22c9aeff);
         }
+        ui.fit(name, x + tw / 2.0, ty + 0.0125, 0.019, if sel { DARK } else { ui::DIM }, 1, tw - 0.02);
     }
-    ui.rect(ar.x + pad, ty + 0.047, inner, 0.0012, ui::LINE);
 
     // Left column: the rows of this tab.
-    let top = ar.y + 0.17;
+    let top = ar.y + 0.152;
     let lw = inner * 0.5;
-    let lx = ar.x + pad;
+    let rh = ROW_H - 0.007;
     for (i, it) in menu.rows().iter().enumerate() {
         let y = top + i as f32 * ROW_H;
         let sel = i == menu.sel;
         let off = it.id == crate::menu::Id::Radio && flying;
-        let (fg, fg2) = if sel { (dark, dark) } else { (ui::TEXT, ui::DIM) };
-        ui.rect(lx, y, lw, ROW_H - 0.008, if sel { ui::ACCENT } else { ui::alpha(ui::OFF, 0xaa) });
-        let ty = y + (ROW_H - 0.008 - 0.022) / 2.0;
-        ui.fit(it.label, lx + 0.016, ty, 0.022, if off { ui::DIM } else { fg }, 0, lw * 0.5);
+        if sel {
+            ui.fade(lx, y, lw, rh, 0.012, 0x2ee6c838, 0x2ee6c822);
+            ui.ring(lx, y, lw, rh, 0.012, ui::ACCENT);
+        } else {
+            ui.round(lx, y, lw, rh, 0.012, 0x1c2530aa);
+        }
+        let ty = y + (rh - 0.021) / 2.0 - 0.001;
+        ui.fit(it.label, lx + 0.018, ty, 0.021, if off { ui::DIM } else { ui::TEXT }, 0, lw * 0.5);
         let right = lx + lw - 0.016;
         if off {
-            ui.fit("Land first", right, ty, 0.02, fg2, 2, lw * 0.4);
+            ui.fit("Land first", right, ty, 0.019, ui::DIM, 2, lw * 0.4);
             continue;
         }
         match it.kind() {
-            Kind::Toggle => toggle(ui, right, y + (ROW_H - 0.008 - 0.028) / 2.0, it.value != 0, sel),
-            Kind::Slider => slider(ui, right, ty, it.value, sel, &it.text()),
+            Kind::Toggle => toggle(ui, right, y + (rh - 0.028) / 2.0, it.value != 0),
+            Kind::Slider => slider(ui, right, ty, it.value, &it.text()),
             Kind::Choice => {
                 let t = if sel { format!("<  {}  >", it.text()) } else { it.text() };
-                ui.fit(&t, right, ty, 0.022, fg, 2, lw * 0.46);
+                ui.fit(&t, right, ty, 0.020, if sel { ui::ACCENT } else { ui::TEXT }, 2, lw * 0.46);
             }
-            Kind::Action => ui.fit(&it.text(), right, ty, 0.022, fg, 2, lw * 0.4),
+            Kind::Pick if it.value == 0 && !sel => {}
+            Kind::Action | Kind::Pick => {
+                // A button: filled for the main action and the drone in use.
+                let t = it.text();
+                let w = (ui::text_w(&t, 0.017) + 0.030).min(lw * 0.4);
+                let main = it.id == crate::menu::Id::Fly || (it.kind() == Kind::Pick && it.value != 0);
+                let (bg, fg) = if main { (ui::ACCENT, DARK) } else { (0x323d4bff, ui::TEXT) };
+                ui.round(right - w, y + (rh - 0.031) / 2.0, w, 0.031, 0.0155, bg);
+                ui.fit(&t, right - w / 2.0, y + (rh - 0.017) / 2.0 - 0.001, 0.017, fg, 1, w - 0.016);
+            }
         }
     }
     // What the selected row does.
-    let hint_y = top + ROWS as f32 * ROW_H + 0.006;
-    for (n, line) in wrap(menu.current().hint(), 0.0175, lw).iter().take(3).enumerate() {
-        ui.fit(line, lx, hint_y + n as f32 * 0.027, 0.0175, ui::DIM, 0, lw);
+    let panel_h = ROWS as f32 * ROW_H - 0.007;
+    let hint_y = top + panel_h + 0.016;
+    for (n, line) in wrap(menu.current().hint(), 0.0175, inner).iter().take(3).enumerate() {
+        ui.fit(line, lx, hint_y + n as f32 * 0.027, 0.0175, ui::DIM, 0, inner);
     }
 
-    // Right column: the radio, live.
-    let rx = lx + lw + 0.04;
-    let rw = inner - lw - 0.04;
-    let rh = ROWS as f32 * ROW_H - 0.008;
-    ui.rect(rx, top, rw, rh, ui::alpha(ui::OFF, 0x88));
-    ui.outline(rx, top, rw, rh, 0.0012, ui::LINE);
-    let ip = 0.018;
-    ui.fit("LIVE RADIO", rx + ip, top + 0.014, 0.019, ui::TEXT, 0, rw * 0.5);
-    match radio {
-        None => {
-            ui.fit("No radio found", rx + rw / 2.0, top + rh / 2.0 - 0.03, 0.026, ui::WARN, 1, rw - 2.0 * ip);
-            ui.fit("Plug it in, set USB mode to Joystick", rx + rw / 2.0, top + rh / 2.0 + 0.008, 0.017, ui::DIM, 1, rw - 2.0 * ip);
-        }
-        Some(r) => {
-            ui.fit(&r.dev.label(), rx + rw - ip, top + 0.017, 0.014, ui::DIM, 2, rw * 0.62);
-            let gz = ((rw - 2.0 * ip - 0.04) / 2.0).clamp(0.08, 0.17);
-            let gy = top + 0.05;
-            let gx = rx + (rw - 2.0 * gz - 0.04) / 2.0;
-            ui.gimbal(gx, gy, gz, r.ch[3], r.ch[2], "");
-            ui.fit("YAW / THR", gx + gz / 2.0, gy + gz + 0.004, 0.013, ui::DIM, 1, gz + 0.03);
-            ui.gimbal(gx + gz + 0.04, gy, gz, r.ch[0], r.ch[1], "");
-            ui.fit("ROLL / PITCH", gx + gz + 0.04 + gz / 2.0, gy + gz + 0.004, 0.013, ui::DIM, 1, gz + 0.03);
-            let sy = gy + gz + 0.03;
-            let names = ["ARM", "ANGLE", "AUX3", "AUX4", "AUX5", "AUX6"];
-            let cw = (rw - 2.0 * ip - 0.02) / 3.0;
-            for (i, name) in names.iter().enumerate() {
-                let (col, row) = ((i % 3) as f32, (i / 3) as f32);
-                ui.chip(rx + ip + col * (cw + 0.01), sy + row * 0.04, cw, 0.032, r.ch[4 + i] > 0.0, name);
-            }
-            let by = sy + 0.088;
-            let left = (top + rh - 0.012) - by;
-            if left > 0.03 {
-                let more = draw_buttons(ui, rx + ip, by, rw - 2.0 * ip, left, r.dev.buttons, r.snap.buttons);
-                if more > 0 {
-                    ui.fit(&format!("+{more}"), rx + rw - ip, by + left - 0.02, 0.014, ui::DIM, 2, 0.1);
-                }
-            }
-        }
+    // Right column: the drone where it is chosen and flown, the radio elsewhere.
+    let right = Area { x: lx + lw + 0.024, y: top, w: inner - lw - 0.024, h: panel_h };
+    ui.fade(right.x, right.y, right.w, right.h, 0.016, 0x1b2430ff, 0x0d1218ff);
+    ui.ring(right.x, right.y, right.w, right.h, 0.016, ui::LINE);
+    if menu.shows_drone() {
+        draw_drone_panel(ui, right, menu, drone, radio);
+    } else {
+        draw_radio_panel(ui, right, radio);
     }
 
     // Keys.
-    let fy = ar.bottom() - 0.06;
-    let cell = inner / 4.0;
-    for (i, (key, what)) in [("ENTER", "Select"), ("< >", "Change"), ("Q E", "Tabs"), ("ESC", "Close")].iter().enumerate() {
+    let fy = ar.bottom() - 0.054;
+    let cell = inner / 5.0;
+    let fly = if flying { "Land" } else { "Take off" };
+    for (i, (key, what)) in [("ENTER", "Select"), ("< >", "Change"), ("Q E", "Tabs"), ("ESC", "Close"), ("CTRL+ALT+F", fly)].iter().enumerate() {
         let x = lx + cell * i as f32;
-        let kw = ui::text_w(key, 0.015) + 0.022;
-        ui.rect(x, fy, kw, 0.03, ui::OFF);
-        ui.outline(x, fy, kw, 0.03, 0.0012, ui::LINE);
-        ui.text(key, x + kw / 2.0, fy + 0.0075, 0.015, ui::DIM, 1);
-        ui.fit(what, x + kw + 0.012, fy + 0.0045, 0.019, ui::TEXT, 0, cell - kw - 0.02);
+        let size = if cell < 0.24 { 0.010 } else { 0.0135 };
+        let kw = ui::text_w(key, size) + 0.018;
+        ui.round(x, fy, kw, 0.028, 0.007, ui::OFF);
+        ui.ring(x, fy, kw, 0.028, 0.007, ui::LINE);
+        ui.text(key, x + kw / 2.0, fy + 0.013 - size / 2.0, size, ui::DIM, 1);
+        ui.fit(what, x + kw + 0.010, fy + 0.0055, 0.016, ui::TEXT, 0, cell - kw - 0.014);
     }
 }
 
@@ -360,10 +441,9 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
     };
 
     // Status chip, top left.
-    let cw = (0.3f32).min(ui.a * 0.4);
-    ui.rect(0.03, 0.03, cw, 0.05, ui::BG_SOFT);
-    ui.rect(0.03, 0.03, 0.004, 0.05, color);
-    ui.rect(0.052, 0.047, 0.016, 0.016, color);
+    let cw = (ui::text_w(label, 0.026 * s) + 0.075).min(ui.a * 0.4);
+    ui.round(0.03, 0.03, cw, 0.05, 0.025, ui::BG_SOFT);
+    ui.round(0.052, 0.047, 0.016, 0.016, 0.008, color);
     ui.fit(label, 0.08, 0.037, 0.026 * s, color, 0, cw - 0.06);
     let line_w = (ui.a * 0.5).min(0.8);
     if !armed && !crashed {
@@ -382,11 +462,13 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
         View::Chase => "CHASE",
         View::Los => "LOS",
     };
-    ui.fit(&format!("CAM {cam}   [C]"), ui.a - 0.03, 0.04, 0.018 * s, ui::DIM, 2, ui.a * 0.3);
+    let tw = 0.30f32.min(ui.a * 0.36);
+    ui.round(ui.a - 0.03 - tw, 0.03, tw, 0.036, 0.018, ui::BG_SOFT);
+    ui.fit(&format!("CAM {cam} [C]    HUD [H]"), ui.a - 0.03 - tw / 2.0, 0.039, 0.016 * s, ui::TEXT, 1, tw - 0.024);
     if let Some(p) = perf {
         let col = if p.fps >= 50.0 { ui::TEXT } else if p.fps >= 30.0 { ui::WARN } else { ui::DANGER };
-        ui.fit(&format!("{:.0} FPS", p.fps), ui.a - 0.03, 0.068, 0.02 * s, col, 2, ui.a * 0.3);
-        ui.fit(&format!("collision: {} probes, {:.1} ms", p.probes, p.probe_ms), ui.a - 0.03, 0.093, 0.016 * s, ui::DIM, 2, ui.a * 0.3);
+        ui.fit(&format!("{:.0} FPS", p.fps), ui.a - 0.03, 0.076, 0.02 * s, col, 2, ui.a * 0.3);
+        ui.fit(&format!("collision: {} probes, {:.1} ms", p.probes, p.probe_ms), ui.a - 0.03, 0.101, 0.016 * s, ui::DIM, 2, ui.a * 0.3);
     }
     if crashed {
         ui.fit("CRASHED", ui.a / 2.0, 0.40, 0.05 * s, ui::DANGER, 1, ui.a * 0.8);
@@ -410,7 +492,7 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
     let bw = (ui.a - 0.1).min(1.5);
     let bx = (ui.a - bw) / 2.0;
     let by = 0.925;
-    ui.rect(bx, by, bw, 0.058, ui::BG_SOFT);
+    ui.round(bx, by, bw, 0.058, 0.014, ui::BG_SOFT);
     let slot = bw / slots.len() as f32;
     for (i, (name, value, c)) in slots.iter().enumerate() {
         let cx = bx + slot * (i as f32 + 0.5);
@@ -420,7 +502,7 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
             ui.rect(bx + slot * i as f32, by + 0.01, 0.0008, 0.038, ui::LINE);
         }
     }
-    ui.bar(bx, by + 0.058, slot, 0.004, level, false, bat_color);
+    ui.bar(bx + 0.014, by + 0.051, slot - 0.028, 0.004, level, false, bat_color);
 
     // Sticks and switches, bottom corners.
     if sticks {
@@ -440,7 +522,7 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{Area, Recorder};
+    use crate::ui::Recorder;
 
     /// Window shapes from a square-ish 4:3 to a triple-monitor strip.
     const ASPECTS: [f32; 6] = [1.0, 4.0 / 3.0, 16.0 / 10.0, 16.0 / 9.0, 21.0 / 9.0, 32.0 / 9.0];
@@ -500,7 +582,7 @@ mod tests {
                                 // every row selected in turn: the hint and the "< value >" brackets change
                                 let rec = Recorder::new();
                                 let ui = Ui::with(&rec, a);
-                                draw_menu(&ui, &m, flying, with_radio.then_some(&live));
+                                draw_menu(&ui, &m, flying, with_radio.then_some(&live), &DroneView { texture: with_radio.then_some(1) });
                                 let width = MENU_W.min(a - 0.04);
                                 let card = Area { x: (a - width) / 2.0, y: MENU_TOP, w: width, h: MENU_H };
                                 let at = format!("aspect {a}, tab {}, row {}, {buttons} buttons, radio {with_radio}", m.tab, m.sel);

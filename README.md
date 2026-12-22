@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-2ee6c8">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-2ee6c8">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
@@ -20,6 +20,7 @@
 
 ## Contents
 
+- [Preview](#preview)
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -27,6 +28,7 @@
 - [Radio and DJI remote](#radio-and-dji-remote)
 - [Keys](#keys)
 - [Menu](#menu)
+- [Drones](#drones)
 - [Start and reset point](#start-and-reset-point)
 - [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
@@ -34,13 +36,26 @@
 - [Building from source](#building-from-source)
 - [Credits and license](#credits-and-license)
 
+## Preview
+
+<p align="center">
+  <img src="docs/media/ui-drone.webp" alt="DRONE tab" width="49%">
+  <img src="docs/media/ui-fly.webp" alt="FLY tab" width="49%">
+  <img src="docs/media/ui-view.webp" alt="VIEW tab" width="49%">
+  <img src="docs/media/ui-hud.webp" alt="Flight HUD" width="49%">
+</p>
+<p align="center"><sub>Rendered from the mod's own UI code with sample data. These are not in-game screenshots.</sub></p>
+
 ## Features
 
 - **Real Betaflight inside the game.** Flight is run by Betaflight firmware through [libfpv](https://github.com/bwcon/libfpv):
   rates, angle, horizon, air mode, arming and turtle mode behave like on a real quad.
 - **USB radio or DJI remote.** EdgeTX/OpenTX/RadioMaster radios in USB Joystick mode, and DJI remotes that show up as a joystick in Windows.
 - **In-game calibration wizard** with live sticks, axes, buttons and switches. Pick the controller with Tab.
-- **Tabbed menu** (FLY, VIEW, AUDIO, RADIO) with a live radio panel on the right. **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
+- **Seven drones,** from a 65 mm Tinywhoop to 5 inch freestyle and racing quads, each with its own weight, motors, props and battery.
+- **A 3D preview in the menu** that tilts, turns and climbs with your sticks, so you can see that every channel is right before you fly.
+- **A clean picture:** press **H** in flight to hide the drone HUD. The game's own minimap and HUD can go away too.
+- **Tabbed menu** (FLY, DRONE, VIEW, AUDIO, RADIO). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
 - **Arm with sticks** (throttle down, yaw right, pitch down, roll left) or with a switch.
 - **Your own start point:** save any position, or use the waypoint you set on the game map.
 - **Motor sound** from each motor's RPM, a **HUD** (status, battery, speed, altitude, sticks, switches) and three cameras: FPV, chase and line of sight.
@@ -74,7 +89,7 @@ Download `ViceHook-0.27.1-windows-x64.zip` from the [ViceHook release](https://g
 and copy **only `ViceHook.dll`** into the `mods` folder. Do not copy `ViceMenu.asi` or `ViceLua.asi`: they add their own menu and keys,
 which can clash with other mods, and FPVI does not need them.
 
-**3. Install FPVI.** Download `FPVI-1.0.0.zip` from the [Releases page](https://github.com/abelbrata/fpvi/releases) and extract it.
+**3. Install FPVI.** Download the latest `FPVI-x.y.z.zip` from the [Releases page](https://github.com/abelbrata/fpvi/releases) and extract it.
 Copy the contents of the `mods` folder inside it into your runner's `mods` folder, so that you end up with:
 
 ```
@@ -135,6 +150,7 @@ Notes:
 | **R** | Same as Ctrl+Alt+R | while flying |
 | **Y** | Move the player to the drone and stop flying | while flying |
 | **P** | New propellers | while flying |
+| **H** | Hide or show the drone HUD | while flying |
 
 Keys without Ctrl+Alt only work while the drone is flying and the menu is closed. F8 to F12 are deliberately unused (other mods use them).
 Everything can be changed in `fpvi.ini` (`key.*`).
@@ -154,14 +170,30 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 
 | Tab | Settings |
 |---|---|
-| **FLY** | Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
-| **VIEW** | Camera, HUD, Stick display, Performance info |
+| **FLY** | Take off / Land, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
+| **VIEW** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info |
 | **AUDIO** | Motor sound, Volume |
 | **RADIO** | Arm with sticks, Radio setup |
 
-The **LIVE RADIO** panel on the right shows the controller that is read, both sticks, six switches and the button grid in real time, on every tab.
+On FLY and DRONE the right side shows the drone moving with your sticks. On the other tabs the **Live radio** panel shows the controller that is read,
+both sticks, six switches and the button grid in real time.
 **Radio** mode hands control to your radio's AUX2 (angle) and AUX5 (air mode) switches. Horizon uses the middle range of AUX2,
 which is added to Betaflight on the first flight (`aux 6 2 1 1300 1700`).
+
+## Drones
+
+| Drone | Motors | Battery | Character |
+|---|---|---|---|
+| Tinywhoop 65 mm | 0702 25000KV | 1S 320 mAh | Tiny and ducted, for tight gaps |
+| 3 inch | 1407 3600KV | 4S 850 mAh | Small, good between buildings |
+| 3.5 inch Ultralight | 1404 3800KV | 4S 550 mAh | Very light and agile |
+| 4 inch | 1606 3300KV | 4S 850 mAh | Tough all-rounder |
+| **5 inch Freestyle** (default) | 2207 1950KV | 6S 1100 mAh | Strong and smooth |
+| 5 inch Racer 6S | 2208 1900KV | 6S 1100 mAh | Fast and sharp |
+| 5 inch Racer 4S | 2203.5 2800KV | 4S 1300 mAh | Compact, instant response |
+
+These are libfpv's physical presets. The choice is saved as `drone.type` in `fpvi.ini`. Picking another drone while flying puts it at the start point, disarmed.
 
 ## Start and reset point
 
@@ -201,7 +233,8 @@ When reporting a problem, include `mods\FPVI\fpvi.log` and `mods\ViceHook.log`.
 ## Limitations
 
 - Tested on VODKA with game build 1.0.2.1. Other builds are untested, and ViceHook may not recognise them.
-- There is no 3D drone model yet (the chase and line-of-sight cameras do not show the drone), no fisheye lens effect, no Betaflight-style OSD, no races and no freestyle tricks.
+- There is no 3D drone model in the game world yet, only in the menu (the chase and line-of-sight cameras do not show the drone), no fisheye lens effect, no Betaflight-style OSD, no races and no freestyle tricks.
+- Hiding the game's own HUD only works on game build 1.0.2.1. On another build it stays visible.
 - Motor sound does not get quieter with distance in the chase and line-of-sight cameras.
 - libfpv's keyboard and gamepad fallback is always angle mode.
 - The `libfpv.dll` in the release is built from bwcon/libfpv at commit `05d11f3` (the main branch), not the `sync-1.6.1` branch.
@@ -221,10 +254,12 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 70+ tests: calibration, arming, menu, screen layout
+cargo test                                                    # 80+ tests: calibration, arming, menu, preview, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons
+cargo run --release --example presets -- path\to\libfpv.dll   # fly every drone type without the game
+cargo run --release --example uishot -- some\folder           # draw the menu and HUD to SVG
 ```
 
 `libfpv.dll` is built from [bwcon/libfpv](https://github.com/bwcon/libfpv) (a submodule in `third_party/libfpv-bwcon`) with MSYS2 mingw64
@@ -247,7 +282,7 @@ Full credits are in [THIRD_PARTY.md](THIRD_PARTY.md). In short:
   It contains [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt and Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by **Ethan Aldrich** (MIT): the script host and the functions bound in `src/hook.rs`.
 - How this mod works (script camera, map streaming focus, collision probes, loading libfpv) was learned from Vice City FPV and gtave-fpv by **bwcon**, and gtaiv-fpv by **hammerill**.
-  FPVI is a rewrite in Rust that follows that approach and does not copy their code.
+  FPVI is a rewrite in Rust that follows that approach. The one thing taken over is how the game's HUD is hidden (`src/gamehud.rs`), from Vice City FPV.
 - The game's function ids (natives) come from the ScriptHook VI NativeDB (CC BY 4.0), through the ViceHook SDK.
 
 FPVI is a community project and is not affiliated with the game's makers, ViceHook or libfpv.

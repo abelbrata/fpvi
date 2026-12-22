@@ -3,6 +3,11 @@
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Id {
+    /// Take off, or land and go back to the player.
+    Fly,
+    /// One of `drones::DRONES`.
+    Drone(u8),
+    GameHud,
     Mode,
     Air,
     Camera,
@@ -19,10 +24,12 @@ pub enum Id {
     Radio,
 }
 
-pub const TABS: [&str; 4] = ["FLY", "VIEW", "AUDIO", "RADIO"];
+pub const TABS: [&str; 5] = ["FLY", "DRONE", "VIEW", "AUDIO", "RADIO"];
+pub const TAB_FLY: usize = 0;
+pub const TAB_DRONE: usize = 1;
 
 /// The most rows any tab shows.
-pub const MAX_ROWS: usize = 6;
+pub const MAX_ROWS: usize = 7;
 
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -41,6 +48,8 @@ pub enum Kind {
     Toggle,
     /// A bar from 0 to 10.
     Slider,
+    /// One of a list: Enter picks it, `value` 1 marks the picked one.
+    Pick,
     /// Does something when Enter is pressed.
     Action,
 }
@@ -63,28 +72,31 @@ impl Item {
             Id::Air => &crate::settings::AIRS,
             Id::Camera => &["FPV", "Chase", "Line of sight"],
             Id::Start => &["In front of me", "Saved point"],
-            Id::Sound | Id::Hud | Id::Sticks | Id::Perf | Id::StickArm => ONOFF,
-            Id::Volume | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
+            Id::Sound | Id::Hud | Id::GameHud | Id::Sticks | Id::Perf | Id::StickArm => ONOFF,
+            Id::Fly | Id::Drone(_) | Id::Volume | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
         })
     }
 
     pub fn kind(&self) -> Kind {
         match self.id {
-            Id::Sound | Id::Hud | Id::Sticks | Id::Perf | Id::StickArm => Kind::Toggle,
+            Id::Sound | Id::Hud | Id::GameHud | Id::Sticks | Id::Perf | Id::StickArm => Kind::Toggle,
             Id::Volume => Kind::Slider,
-            Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => Kind::Action,
+            Id::Drone(_) => Kind::Pick,
+            Id::Fly | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => Kind::Action,
             Id::Mode | Id::Air | Id::Camera | Id::Start => Kind::Choice,
         }
     }
 
     pub fn is_action(&self) -> bool {
-        self.kind() == Kind::Action
+        matches!(self.kind(), Kind::Action | Kind::Pick)
     }
 
     pub fn text(&self) -> String {
         match (self.choices(), self.id) {
             (Some(c), _) => c[self.value.clamp(0, c.len() as i32 - 1) as usize].to_string(),
             (None, Id::Volume) => format!("{} %", self.value * 10),
+            (None, Id::Fly) => if self.value != 0 { "Land" } else { "Take off" }.to_string(),
+            (None, Id::Drone(_)) => if self.value != 0 { "In use" } else { "Choose" }.to_string(),
             (None, Id::SaveHere) => "Save".to_string(),
             (None, Id::Waypoint) => "Set".to_string(),
             (None, Id::ClearStart) => "Forget".to_string(),
@@ -95,6 +107,9 @@ impl Item {
     /// One line about what the selected setting does.
     pub fn hint(&self) -> &'static str {
         match self.id {
+            Id::Fly => "Take off, or land and go back to your character. Ctrl+Alt+F does the same at any time.",
+            Id::Drone(i) => crate::drones::get(i as i32).about,
+            Id::GameHud => "The game's own minimap and HUD go away while you fly.",
             Id::Mode => "Acro: you control the rotation rate. Angle and Horizon level the drone. Radio: your AUX2 switch.",
             Id::Air => "Air mode keeps the motors spinning at low throttle, for flips and rolls. Radio: your AUX5 switch.",
             Id::Camera => "Which view you see while flying (key C).",
@@ -105,7 +120,7 @@ impl Item {
             Id::Perf => "Frame rate and the cost of the drone's collision checks, in the corner.",
             Id::Volume => "Motor sound level.",
             Id::Sound => "Motor sound on or off.",
-            Id::Hud => "The status, battery and speed display while flying.",
+            Id::Hud => "The status, battery and speed display. Press H in flight to hide or show it.",
             Id::Sticks => "The two stick squares and the switch lights in the corners.",
             Id::StickArm => "Arm: throttle down, yaw right, pitch down, roll left, hold 1 s. The mirror image disarms.",
             Id::Radio => "Find your radio's axes and switches (not while flying).",
@@ -131,23 +146,54 @@ pub struct Menu {
 impl Menu {
     /// `values` gives each item's starting value; the order here is the order on screen.
     pub fn new(values: &dyn Fn(Id) -> i32) -> Menu {
-        let rows: [(usize, Id, &'static str); 14] = [
-            (0, Id::Mode, "Flight mode"),
-            (0, Id::Air, "Air mode"),
-            (0, Id::Start, "Start point"),
-            (0, Id::SaveHere, "Save start here"),
-            (0, Id::Waypoint, "Start at map waypoint"),
-            (0, Id::ClearStart, "Forget saved start"),
-            (1, Id::Camera, "Camera"),
-            (1, Id::Hud, "HUD"),
-            (1, Id::Sticks, "Stick display"),
-            (1, Id::Perf, "Performance info"),
-            (2, Id::Sound, "Motor sound"),
-            (2, Id::Volume, "Volume"),
-            (3, Id::StickArm, "Arm with sticks"),
-            (3, Id::Radio, "Radio setup"),
+        let mut rows: Vec<(usize, Id, &'static str)> = vec![
+            (TAB_FLY, Id::Fly, "Drone"),
+            (TAB_FLY, Id::Mode, "Flight mode"),
+            (TAB_FLY, Id::Air, "Air mode"),
+            (TAB_FLY, Id::Start, "Start point"),
+            (TAB_FLY, Id::SaveHere, "Save start here"),
+            (TAB_FLY, Id::Waypoint, "Start at map waypoint"),
+            (TAB_FLY, Id::ClearStart, "Forget saved start"),
         ];
-        Menu { items: rows.iter().map(|&(tab, id, label)| Item { id, label, value: values(id), tab }).collect(), tab: 0, sel: 0 }
+        rows.extend(crate::drones::DRONES.iter().enumerate().map(|(i, d)| (TAB_DRONE, Id::Drone(i as u8), d.name)));
+        rows.extend([
+            (2, Id::Camera, "Camera"),
+            (2, Id::Hud, "Drone HUD"),
+            (2, Id::Sticks, "Stick display"),
+            (2, Id::GameHud, "Hide game HUD"),
+            (2, Id::Perf, "Performance info"),
+            (3, Id::Sound, "Motor sound"),
+            (3, Id::Volume, "Volume"),
+            (4, Id::StickArm, "Arm with sticks"),
+            (4, Id::Radio, "Radio setup"),
+        ]);
+        Menu { items: rows.iter().map(|&(tab, id, label)| Item { id, label, value: values(id), tab }).collect(), tab: TAB_FLY, sel: 0 }
+    }
+
+    /// The drone the preview shows: the one under the cursor on the DRONE tab, else the picked one.
+    pub fn shown_drone(&self) -> i32 {
+        let picked = self.items.iter().find_map(|i| match i.id {
+            Id::Drone(n) if i.value != 0 => Some(n as i32),
+            _ => None,
+        });
+        match self.current().id {
+            Id::Drone(n) => n as i32,
+            _ => picked.unwrap_or(crate::drones::DEFAULT as i32),
+        }
+    }
+
+    /// Whether the right side shows the drone instead of the radio.
+    pub fn shows_drone(&self) -> bool {
+        self.tab == TAB_FLY || self.tab == TAB_DRONE
+    }
+
+    /// Marks drone `n` as the picked one.
+    pub fn pick_drone(&mut self, n: i32) {
+        for i in &mut self.items {
+            if let Id::Drone(d) = i.id {
+                i.value = (d as i32 == n) as i32;
+            }
+        }
     }
 
     /// The rows of the tab showing.
@@ -172,7 +218,8 @@ impl Menu {
     /// Q and E: the previous or next tab, wrapping.
     pub fn tab_by(&mut self, d: i32) {
         self.tab = (self.tab as i32 + d).rem_euclid(TABS.len() as i32) as usize;
-        self.sel = 0;
+        // The DRONE tab opens on the drone in use.
+        self.sel = self.rows().iter().position(|i| matches!(i.id, Id::Drone(_)) && i.value != 0).unwrap_or(0);
     }
 
     fn step(&mut self, d: i32) -> Event {
@@ -228,7 +275,7 @@ mod tests {
         Menu::new(&|id| match id {
             Id::Volume => 8,
             Id::Mode => 1,
-            Id::Hud | Id::Sound => 1,
+            Id::Hud | Id::Sound | Id::Drone(4) => 1,
             _ => 0,
         })
     }
@@ -243,7 +290,6 @@ mod tests {
             m.tab_by(1);
         }
         assert_eq!(m.tab, 0);
-        assert_eq!(m.items.len(), 14);
     }
 
     #[test]
@@ -254,7 +300,7 @@ mod tests {
         assert_eq!(m.sel, n - 1);
         assert_eq!(m.current().id, Id::ClearStart);
         m.down();
-        assert_eq!(m.current().id, Id::Mode);
+        assert_eq!(m.current().id, Id::Fly);
     }
 
     #[test]
@@ -262,11 +308,13 @@ mod tests {
         let mut m = menu();
         m.down();
         m.tab_by(1);
-        assert_eq!((m.tab, m.sel), (1, 0)); // the selection starts at the top of a new tab
+        assert_eq!(m.current().id, Id::Drone(4)); // opens on the drone in use
+        m.tab_by(1);
+        assert_eq!((m.tab, m.sel), (2, 0)); // the selection starts at the top of a new tab
         assert_eq!(m.current().id, Id::Camera);
+        m.tab_by(-2);
         m.tab_by(-1);
-        m.tab_by(-1);
-        assert_eq!(m.tab, 3); // wrapped back past the first tab
+        assert_eq!(m.tab, 4); // wrapped back past the first tab
         assert_eq!(m.current().id, Id::StickArm);
         m.tab_by(1);
         assert_eq!(m.tab, 0);
@@ -276,14 +324,15 @@ mod tests {
     fn select_finds_a_row_in_any_tab() {
         let mut m = menu();
         m.select(Id::Volume);
-        assert_eq!((m.tab, m.current().id), (2, Id::Volume));
+        assert_eq!((m.tab, m.current().id), (3, Id::Volume));
         m.select(Id::Mode);
-        assert_eq!((m.tab, m.sel), (0, 0));
+        assert_eq!((m.tab, m.sel), (0, 1));
     }
 
     #[test]
     fn choices_wrap_and_report_changes() {
         let mut m = menu();
+        m.select(Id::Mode);
         assert_eq!(m.current().text(), "Acro");
         assert_eq!(m.right(), Event::Changed(Id::Mode));
         assert_eq!(m.current().text(), "Angle");
@@ -324,6 +373,32 @@ mod tests {
         assert_eq!(m.right(), Event::None); // an action has no value to step
         m.select(Id::SaveHere);
         assert_eq!(m.enter(), Event::Open(Id::SaveHere));
+    }
+
+    #[test]
+    fn drones_are_previewed_under_the_cursor_and_picked_with_enter() {
+        let mut m = menu();
+        assert_eq!(m.shown_drone(), 4);
+        m.select(Id::Drone(0));
+        assert!(m.shows_drone());
+        assert_eq!((m.shown_drone(), m.current().text().as_str()), (0, "Choose"));
+        assert_eq!(m.right(), Event::None);
+        assert_eq!(m.enter(), Event::Open(Id::Drone(0)));
+        m.pick_drone(0);
+        assert_eq!(m.current().text(), "In use");
+        assert_eq!((m.value(Id::Drone(0)), m.value(Id::Drone(4))), (1, 0));
+        m.select(Id::Camera);
+        assert!(!m.shows_drone());
+        assert_eq!(m.shown_drone(), 0);
+    }
+
+    #[test]
+    fn the_first_row_takes_off_and_lands() {
+        let mut m = menu();
+        assert_eq!((m.current().id, m.current().text().as_str()), (Id::Fly, "Take off"));
+        assert_eq!(m.enter(), Event::Open(Id::Fly));
+        m.set(Id::Fly, 1);
+        assert_eq!(m.current().text(), "Land");
     }
 
     #[test]

@@ -1,0 +1,104 @@
+//! Headless check of every drone type: switches libfpv to it in flight, then checks that it arms,
+//! climbs and still has all three flight modes. Also restarts libfpv once, as a plugin reload does.
+//!
+//!   cargo run --release --example presets -- <path to libfpv.dll>
+
+use fpvi::fpv::{self, Api, DroneDesc, Frame, RaycastHit};
+use fpvi::{drones, screens};
+use std::ffi::{CString, c_void};
+use std::time::{Duration, Instant};
+
+unsafe extern "C" fn ground(_u: *mut c_void, o: *const [f32; 3], d: *const [f32; 3], max: f32, hit: *mut RaycastHit) -> i32 {
+    let (o, d) = unsafe { (*o, *d) };
+    if d[2] >= -1e-4 || o[2] < 0.0 || o[2] / -d[2] > max {
+        return 0;
+    }
+    unsafe { *hit = RaycastHit { distance: o[2] / -d[2], normal: [0.0, 0.0, 1.0], material: 0, object_id: 0 } };
+    1
+}
+
+fn fly(api: &Api, drone: *mut fpv::Drone, frame: &mut Frame, secs: f32, ch: [f32; 10]) {
+    let start = Instant::now();
+    let mut last = start;
+    while start.elapsed().as_secs_f32() < secs {
+        unsafe { (api.fpv_input_set_channels)(ch.as_ptr(), 10) };
+        std::thread::sleep(Duration::from_millis(16));
+        let dt = last.elapsed().as_secs_f32();
+        last = Instant::now();
+        let r = unsafe { (api.fpv_drone_tick)(drone, dt, frame) };
+        assert_eq!(r, fpv::OK, "{}", api.result_string(r));
+    }
+}
+
+fn main() {
+    let dll = std::env::args().nth(1).expect("usage: presets <libfpv.dll>");
+    let api = Api::load(std::path::Path::new(&dll)).unwrap_or_else(|e| panic!("{e}"));
+    let dir = std::env::temp_dir().join("fpvi-presets");
+    let _ = std::fs::create_dir_all(&dir);
+    let mut bad = 0;
+    for round in 0..2 {
+        api.init_zup(dir.to_str().unwrap(), fpv::INIT_NO_DEVICE_INPUT | fpv::INIT_NO_CONFIGURATOR | fpv::INIT_NO_LENS_DISTORTION, None).unwrap();
+        unsafe { (api.fpv_world_set_raycast_callback)(Some(ground), std::ptr::null_mut()) };
+        let first = CString::new(drones::DRONES[round].file).unwrap();
+        let mut desc: DroneDesc = unsafe { std::mem::zeroed() };
+        unsafe { (api.fpv_drone_desc_defaults)(&mut desc) };
+        desc.preset = first.as_ptr();
+        desc.rotation = [0.0, 0.0, 0.0, 1.0];
+        let mut drone = std::ptr::null_mut();
+        assert_eq!(unsafe { (api.fpv_drone_create)(&desc, &mut drone) }, fpv::OK, "{}", api.last_error());
+        let mut frame = Frame::zeroed();
+        for d in &drones::DRONES {
+            let name = CString::new(d.file).unwrap();
+            let t = Instant::now();
+            let r = unsafe { (api.fpv_drone_set_preset)(drone, name.as_ptr()) };
+            let took = t.elapsed().as_millis();
+            let cli = api.cli("aux 6 2 1 1300 1700 0 0\nsave").is_ok();
+            unsafe {
+                (api.fpv_drone_repair)(drone);
+                (api.fpv_drone_reset)(drone, &[0.0; 3], &[0.0, 0.0, 0.0, 1.0]);
+            }
+            fly(&api, drone, &mut frame, 1.5, [0.0, 0.0, -1.0, 0.0, -1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
+            let mut modes = String::new();
+            let mut armed = true;
+            let mut top = 0.0f32;
+            for aux2 in [-1.0f32, 0.0, 1.0] {
+                fly(&api, drone, &mut frame, 0.6, [0.0, 0.0, if aux2 < 0.0 { -1.0 } else { 0.0 }, 0.0, 1.0, aux2, -1.0, -1.0, 1.0, -1.0]);
+                armed &= frame.armed();
+                top = top.max(frame.position[2]);
+                modes += &format!("{} ", screens::mode_name(frame.flags));
+            }
+            let ok = r == fpv::OK && cli && armed && top > 0.3 && modes == "ACRO HORIZON ANGLE ";
+            bad += !ok as u32;
+            println!("{} {:18} set={} ({took} ms) armed={armed} climbed={top:5.1} m cells={} fov={:.0} modes={modes}{}", if ok { "ok  " } else { "FAIL" }, d.file, api.result_string(r), frame.battery.cell_count, frame.camera.fov_y_degrees, frame.arming_text());
+            if round == 1 { break; }
+        }
+        if round == 0 {
+            // Swapped while flying, as from the menu: back at the start, disarmed, and it arms again
+            // once the switch has been off.
+            for d in &drones::DRONES {
+                let name = CString::new(d.file).unwrap();
+                assert_eq!(unsafe { (api.fpv_drone_set_preset)(drone, name.as_ptr()) }, fpv::OK);
+                let _ = api.cli("aux 6 2 1 1300 1700 0 0\nsave");
+                unsafe {
+                    (api.fpv_drone_repair)(drone);
+                    (api.fpv_drone_reset)(drone, &[0.0; 3], &[0.0, 0.0, 0.0, 1.0]);
+                }
+                fly(&api, drone, &mut frame, 0.3, [0.0, 0.0, 0.1, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+                let waited = !frame.armed() && frame.position[2] < 0.3;
+                fly(&api, drone, &mut frame, 1.2, [0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+                fly(&api, drone, &mut frame, 0.3, [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+                fly(&api, drone, &mut frame, 0.6, [0.0, 0.0, 0.1, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+                let ok = waited && frame.armed() && frame.position[2] > 0.3;
+                bad += !ok as u32;
+                println!("{} swapped in flight: {:18} waited={waited} armed={} z={:.1} {}", if ok { "ok  " } else { "FAIL" }, d.file, frame.armed(), frame.position[2], frame.arming_text());
+            }
+        }
+        unsafe {
+            (api.fpv_drone_delete)(drone);
+            (api.fpv_world_set_raycast_callback)(None, std::ptr::null_mut());
+            (api.fpv_global_terminate)();
+        }
+        println!("round {round}: libfpv stopped");
+    }
+    assert_eq!(bad, 0, "{bad} drone types failed");
+}

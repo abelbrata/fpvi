@@ -272,6 +272,7 @@ api! {
     fpv_drone_create: fn(*const DroneDesc, *mut *mut Drone) -> i32;
     fpv_drone_delete: fn(*mut Drone) -> i32;
     fpv_drone_reset: fn(*mut Drone, *const [f32; 3], *const [f32; 4]) -> i32;
+    fpv_drone_set_preset: fn(*mut Drone, *const c_char) -> i32;
     fpv_drone_repair: fn(*mut Drone) -> i32;
     fpv_drone_replace_props: fn(*mut Drone) -> i32;
     fpv_drone_tick: fn(*mut Drone, f32, *mut Frame) -> i32;

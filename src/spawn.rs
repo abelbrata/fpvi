@@ -86,6 +86,7 @@ pub const STREAM_TIMEOUT: f32 = 8.0;
 #[derive(Clone, Copy, Debug)]
 pub struct Stream {
     pub waited: f32,
+    last: Option<std::time::Instant>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,7 +100,13 @@ pub enum Ground {
 
 impl Stream {
     pub fn new() -> Self {
-        Stream { waited: 0.0 }
+        Stream { waited: 0.0, last: None }
+    }
+
+    /// `step` on the real clock, whatever the frame rate.
+    pub fn tick(&mut self, hit: Option<f32>) -> Ground {
+        let dt = self.last.replace(std::time::Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f32().min(0.25));
+        self.step(dt, hit)
     }
 
     pub fn step(&mut self, dt: f32, hit: Option<f32>) -> Ground {

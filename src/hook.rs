@@ -29,6 +29,16 @@ pub struct Hook {
     log_line: unsafe extern "C" fn(*const c_char),
     pub game_version: unsafe extern "C" fn() -> u32,
     pub hook_version: unsafe extern "C" fn() -> u32,
+    // Newer than the oldest ViceHook this mod runs on: None there, and the caller does without.
+    texture_new: Option<unsafe extern "C" fn(*const u32, i32, i32) -> i32>,
+    texture_set: Option<unsafe extern "C" fn(i32, *const u32, i32, i32) -> i32>,
+    texture_release: Option<unsafe extern "C" fn(i32)>,
+    draw_image: Option<unsafe extern "C" fn(i32, f32, f32, f32, f32, f32)>,
+    draw_gradient: Option<unsafe extern "C" fn(f32, f32, f32, f32, u32, u32, i32, f32, f32)>,
+    draw_text_font: Option<unsafe extern "C" fn(*const c_char, f32, f32, f32, u32, i32, i32)>,
+    unload_register: Option<unsafe extern "C" fn(HMODULE, ScriptMain)>,
+    game_image: Option<unsafe extern "C" fn(*mut usize) -> *const u8>,
+    mem_read: Option<unsafe extern "C" fn(*const u8, *mut u8, usize) -> i32>,
 }
 
 static HOOK: OnceLock<Hook> = OnceLock::new();
@@ -45,6 +55,13 @@ macro_rules! sym {
             None => return Err(format!("ViceHook.dll has no {}", $name)),
         }
     }};
+}
+
+/// Like `sym!`, but None when this ViceHook lacks the function.
+macro_rules! opt {
+    ($lib:expr, $name:literal) => {
+        unsafe { GetProcAddress($lib, concat!($name, "\0").as_ptr()).map(|p| std::mem::transmute(p)) }
+    };
 }
 
 /// Binds ViceHook.dll (already in the process when it loaded us as a plugin).
@@ -76,6 +93,15 @@ pub fn load() -> Result<&'static Hook, String> {
         log_line: sym!(lib, "logLine"),
         game_version: sym!(lib, "getGameVersion"),
         hook_version: sym!(lib, "getHookVersion"),
+        texture_new: opt!(lib, "createTextureFromPixels"),
+        texture_set: opt!(lib, "setTexturePixels"),
+        texture_release: opt!(lib, "releaseTexture"),
+        draw_image: opt!(lib, "drawImage"),
+        draw_gradient: opt!(lib, "drawGradient"),
+        draw_text_font: opt!(lib, "drawTextFont"),
+        unload_register: opt!(lib, "unloadHandlerRegister"),
+        game_image: opt!(lib, "getGameImage"),
+        mem_read: opt!(lib, "memRead"),
     };
     Ok(HOOK.get_or_init(|| hook))
 }
@@ -114,6 +140,71 @@ impl Hook {
 
     pub fn rect(&self, x: f32, y: f32, w: f32, h: f32, rgba: u32) {
         unsafe { (self.draw_rect)(x, y, w, h, rgba) }
+    }
+
+    /// A new picture from premultiplied BGRA pixels, or new pixels for `id`. None when it can't.
+    pub fn texture(&self, id: Option<i32>, bgra: &[u32], w: usize, h: usize) -> Option<i32> {
+        let (new, set) = (self.texture_new?, self.texture_set?);
+        self.draw_image?;
+        if bgra.len() < w * h {
+            return None;
+        }
+        unsafe {
+            match id {
+                Some(t) => (set(t, bgra.as_ptr(), w as i32, h as i32) != 0).then_some(t),
+                None => Some(new(bgra.as_ptr(), w as i32, h as i32)).filter(|&t| t >= 0),
+            }
+        }
+    }
+
+    pub fn release_texture(&self, id: i32) {
+        if let Some(f) = self.texture_release {
+            unsafe { f(id) }
+        }
+    }
+
+    pub fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32) {
+        if let Some(f) = self.draw_image {
+            unsafe { f(id, x, y, w, h, 1.0) }
+        }
+    }
+
+    /// A rounded rectangle fading from `top` to `bottom`; only its outline when `line` is over 0.
+    /// False when this ViceHook cannot draw it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn gradient(&self, x: f32, y: f32, w: f32, h: f32, top: u32, bottom: u32, radius: f32, line: f32) -> bool {
+        let Some(f) = self.draw_gradient else { return false };
+        if w > 0.0 && h > 0.0 {
+            unsafe { f(x, y, w, h, top, bottom, 0, radius, line) }
+        }
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn text_font(&self, s: &str, x: f32, y: f32, size: f32, rgba: u32, align: i32, font: i32) {
+        match (self.draw_text_font, CString::new(s)) {
+            (Some(f), Ok(c)) => unsafe { f(c.as_ptr(), x, y, size, rgba, align, font) },
+            _ => self.text(s, x, y, size, rgba, align),
+        }
+    }
+
+    /// Runs `f` on the script thread before a plugin reload unloads this DLL.
+    pub fn on_unload(&self, module: HMODULE, f: ScriptMain) {
+        if let Some(r) = self.unload_register {
+            unsafe { r(module, f) }
+        }
+    }
+
+    /// Start and size of the game's image.
+    pub fn game_image(&self) -> Option<(usize, usize)> {
+        let mut size = 0;
+        let base = unsafe { (self.game_image?)(&mut size) };
+        (!base.is_null()).then_some((base as usize, size))
+    }
+
+    /// Copies memory; false (never a crash) for an unreadable address.
+    pub fn read(&self, address: usize, out: &mut [u8]) -> bool {
+        self.mem_read.is_some_and(|f| unsafe { f(address as *const u8, out.as_mut_ptr(), out.len()) != 0 })
     }
 
     pub fn notify(&self, s: &str) {

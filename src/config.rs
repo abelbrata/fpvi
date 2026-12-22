@@ -21,6 +21,7 @@ key.camera  = c               # FPV / chase / line of sight
 key.respawn = r               # same as key.reset
 key.move    = y               # move the player to the drone and stop
 key.props   = p               # new propellers
+key.hud     = h               # hide / show the HUD for a clean picture
 
 # ---- radio (USB joystick mode) ---------------------------------------------------------------
 # device: joystick number (0-15) or auto (first one with 4+ axes)
@@ -44,12 +45,18 @@ radio.stick_arm = 1
 # radio.axis0.deadband = 0.02
 
 # ---- view ---------------------------------------------------------------------------------------
-view.hud       = 1            # 0 hides the HUD
+view.hud       = 1            # 0 hides the HUD (H in flight)
+view.hide_game_hud = 1        # hide the game's minimap and HUD while flying
 view.near_clip = 0.05         # camera near plane in metres
 view.fov       = 0            # vertical FOV in degrees for the FPV camera, 0 = libfpv's own
 view.hud_scale = 1.0
 view.sticks    = 1            # stick and switch display in flight
 view.perf      = 0            # frame rate and collision cost, to see what makes it heavy
+
+# ---- drone -----
+# betafpv-air65-ii (Tinywhoop), vtx-slayer-one-3 (3 inch), skydart350 (3.5), vtx-slayer-one-4 (4 inch),
+# freestyler-5 (5 inch), propeater-5 (5 inch racer 6S) or 270Supra (5 inch racer 4S). Also in the menu.
+drone.type     = freestyler-5
 
 # ---- flight ---------------------------------------------------------------------------------
 # Also in the menu (Ctrl+Alt+D). auto = follow your radio's switch if one is mapped, else acro.
@@ -80,10 +87,14 @@ pub struct Config {
     pub key_respawn: Combo,
     pub key_move: Combo,
     pub key_props: Combo,
+    pub key_hud: Combo,
     pub device: Option<u32>,
     pub sources: [Source; CHANNELS],
     pub cal: [AxisCfg; AXES],
     pub hud: bool,
+    pub hide_game_hud: bool,
+    /// Index into `drones::DRONES`.
+    pub drone: usize,
     pub near_clip: f32,
     pub fov: f32,
     pub hud_scale: f32,
@@ -112,10 +123,13 @@ impl Default for Config {
             key_respawn: k("r"),
             key_move: k("y"),
             key_props: k("p"),
+            key_hud: k("h"),
             device: None,
             sources: default_sources(),
             cal: [AxisCfg::default(); AXES],
             hud: true,
+            hide_game_hud: true,
+            drone: crate::drones::DEFAULT,
             near_clip: 0.05,
             fov: 0.0,
             hud_scale: 1.0,
@@ -165,6 +179,7 @@ impl Config {
         combo("key.respawn", &mut c.key_respawn, &mut bad);
         combo("key.move", &mut c.key_move, &mut bad);
         combo("key.props", &mut c.key_props, &mut bad);
+        combo("key.hud", &mut c.key_hud, &mut bad);
 
         if let Some(v) = kv.get("radio.device") {
             c.device = v.parse().ok();
@@ -192,6 +207,15 @@ impl Config {
         }
         if let Some(v) = kv.get("view.hud") {
             c.hud = v != "0";
+        }
+        if let Some(v) = kv.get("view.hide_game_hud") {
+            c.hide_game_hud = v != "0";
+        }
+        if let Some(v) = kv.get("drone.type") {
+            match crate::drones::index_of(v) {
+                Some(i) => c.drone = i,
+                None => bad.push(format!("drone.type = {v}")),
+            }
         }
         if let Some(v) = kv.get("view.near_clip").and_then(|v| v.parse::<f32>().ok()) {
             c.near_clip = v.clamp(0.01, 1.0);
@@ -300,7 +324,8 @@ mod tests {
         assert_eq!(c.sources, d.sources);
         assert_eq!(c.device, None);
         assert!(c.hud);
-        assert!(c.sticks && c.audio && c.stick_arm);
+        assert!(c.sticks && c.audio && c.stick_arm && c.hide_game_hud);
+        assert_eq!((c.key_hud, c.drone), (d.key_hud, d.drone));
         assert_eq!((c.flight_mode, c.flight_air), (Some(1), Some(2))); // acro, air mode on
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);

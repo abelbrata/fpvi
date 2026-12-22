@@ -6,7 +6,8 @@ use crate::hook::Hook;
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetForegroundWindow};
 
-pub const BG: u32 = 0x0b0f14dd;
+pub const PANEL_TOP: u32 = 0x151c26f2;
+pub const PANEL_BOTTOM: u32 = 0x0a0e13f2;
 pub const BG_SOFT: u32 = 0x0b0f1499;
 pub const LINE: u32 = 0x2b3644ff;
 pub const OFF: u32 = 0x1c2530ff;
@@ -35,6 +36,15 @@ pub fn aspect() -> f32 {
 pub trait Sink {
     fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: u32);
     fn text(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32);
+    /// A rounded rectangle fading top to bottom, or its outline when `line` > 0. Radius and line are
+    /// in window heights. False when it cannot be drawn (the caller then uses plain rectangles).
+    #[allow(clippy::too_many_arguments)]
+    fn gradient(&self, x: f32, y: f32, w: f32, h: f32, top: u32, bottom: u32, radius: f32, line: f32) -> bool;
+    /// `text` in one of ViceHook's fonts (2 bold condensed, 3 semibold semicondensed).
+    #[allow(clippy::too_many_arguments)]
+    fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, font: i32);
+    /// A texture made earlier.
+    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32);
 }
 
 impl Sink for Hook {
@@ -43,6 +53,15 @@ impl Sink for Hook {
     }
     fn text(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32) {
         Hook::text(self, s, x, y, size, c, align)
+    }
+    fn gradient(&self, x: f32, y: f32, w: f32, h: f32, top: u32, bottom: u32, radius: f32, line: f32) -> bool {
+        Hook::gradient(self, x, y, w, h, top, bottom, radius, line)
+    }
+    fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, font: i32) {
+        Hook::text_font(self, s, x, y, size, c, align, font)
+    }
+    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32) {
+        Hook::image(self, id, x, y, w, h)
     }
 }
 
@@ -96,6 +115,41 @@ impl<'a> Ui<'a> {
         self.sink.rect(x / self.a, y, w / self.a, hh, c);
     }
 
+    /// A filled rounded rectangle (square corners on an old ViceHook).
+    pub fn round(&self, x: f32, y: f32, w: f32, hh: f32, r: f32, c: u32) {
+        self.fade(x, y, w, hh, r, c, c);
+    }
+
+    /// The same, fading from `top` to `bottom`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn fade(&self, x: f32, y: f32, w: f32, hh: f32, r: f32, top: u32, bottom: u32) {
+        if w <= 0.0 || hh <= 0.0 {
+            return;
+        }
+        let r = r.min(w / 2.0).min(hh / 2.0);
+        if !self.sink.gradient(x / self.a, y, w / self.a, hh, top, bottom, r, 0.0) {
+            self.rect(x, y, w, hh, top);
+        }
+    }
+
+    /// A rounded outline.
+    pub fn ring(&self, x: f32, y: f32, w: f32, hh: f32, r: f32, c: u32) {
+        let r = r.min(w / 2.0).min(hh / 2.0);
+        if !self.sink.gradient(x / self.a, y, w / self.a, hh, c, c, r, 0.0014) {
+            self.outline(x, y, w, hh, 0.0012, c);
+        }
+    }
+
+    /// Headline text in the condensed font. It runs narrower than `text`, so `fit` still holds.
+    pub fn title(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, max_w: f32) {
+        let size = if text_w(s, size) > max_w { (size * max_w / text_w(s, size)).max(size * 0.5) } else { size };
+        self.sink.text_font(s, x / self.a, y, size, c, align, 3);
+    }
+
+    pub fn image(&self, id: i32, x: f32, y: f32, w: f32, hh: f32) {
+        self.sink.image(id, x / self.a, y, w / self.a, hh);
+    }
+
     /// `align`: 0 left, 1 centre, 2 right of `x`.
     pub fn text(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32) {
         self.sink.text(s, x / self.a, y, size, c, align);
@@ -115,7 +169,7 @@ impl<'a> Ui<'a> {
         self.text(&format!("{cut}.."), x, y, size, c, align);
     }
 
-    /// A centred card no wider than the window, with its accent strip, and the area inside it.
+    /// A centred card no wider than the window, and the area inside it.
     pub fn card(&self, w: f32, h: f32, top: f32) -> Area {
         let w = w.min(self.a - 0.04);
         let ar = Area { x: (self.a - w) / 2.0, y: top, w, h };
@@ -130,17 +184,16 @@ impl<'a> Ui<'a> {
         self.rect(x + w - t, y + t, t, hh - 2.0 * t, c);
     }
 
-    /// A dark card with a thin border and an accent strip on top.
+    /// A dark rounded card with a thin border.
     pub fn panel(&self, x: f32, y: f32, w: f32, hh: f32) {
-        self.rect(x, y, w, hh, BG);
-        self.outline(x, y, w, hh, 0.0012, LINE);
-        self.rect(x, y, w, 0.004, ACCENT);
+        self.fade(x, y, w, hh, 0.022, PANEL_TOP, PANEL_BOTTOM);
+        self.ring(x, y, w, hh, 0.022, LINE);
     }
 
     /// A stick square: crosshair, a dot at (`vx`, `vy`) with both in -1..1 and +1 meaning right/up.
     pub fn gimbal(&self, x: f32, y: f32, size: f32, vx: f32, vy: f32, label: &str) {
-        self.rect(x, y, size, size, BG_SOFT);
-        self.outline(x, y, size, size, 0.0012, LINE);
+        self.round(x, y, size, size, size * 0.12, BG_SOFT);
+        self.ring(x, y, size, size, size * 0.12, LINE);
         self.rect(x + size / 2.0 - 0.0005, y + 0.004, 0.001, size - 0.008, LINE);
         self.rect(x + 0.004, y + size / 2.0 - 0.0005, size - 0.008, 0.001, LINE);
         let (vx, vy) = (vx.clamp(-1.0, 1.0), vy.clamp(-1.0, 1.0));
@@ -148,8 +201,12 @@ impl<'a> Ui<'a> {
         let cx = x + size * (0.5 + vx * 0.5);
         let cy = y + size * (0.5 - vy * 0.5);
         let c = if vx.abs() > 0.97 || vy.abs() > 0.97 { WARN } else { ACCENT };
-        self.rect(cx - d / 2.0 - 0.002, cy - d / 2.0 - 0.002, d + 0.004, d + 0.004, alpha(c, 0x55));
-        self.rect(cx - d / 2.0, cy - d / 2.0, d, d, c);
+        // The dot stays inside the square at full deflection.
+        let half = d / 2.0 + 0.002;
+        let cx = cx.clamp(x + half, x + size - half);
+        let cy = cy.clamp(y + half, y + size - half);
+        self.round(cx - half, cy - half, 2.0 * half, 2.0 * half, half, alpha(c, 0x55));
+        self.round(cx - d / 2.0, cy - d / 2.0, d, d, d / 2.0, c);
         if !label.is_empty() {
             self.text(label, x + size / 2.0, y + size + 0.004, 0.014, DIM, 1);
         }
@@ -157,7 +214,7 @@ impl<'a> Ui<'a> {
 
     /// A horizontal bar showing `v` (0..1), or from the middle when `bipolar` (v in -1..1).
     pub fn bar(&self, x: f32, y: f32, w: f32, hh: f32, v: f32, bipolar: bool, c: u32) {
-        self.rect(x, y, w, hh, OFF);
+        self.round(x, y, w, hh, hh / 2.0, OFF);
         if bipolar {
             let v = v.clamp(-1.0, 1.0);
             let mid = x + w / 2.0;
@@ -168,14 +225,14 @@ impl<'a> Ui<'a> {
             }
             self.rect(mid - 0.0006, y - 0.002, 0.0012, hh + 0.004, DIM);
         } else {
-            self.rect(x, y, w * v.clamp(0.0, 1.0), hh, c);
+            self.round(x, y, w * v.clamp(0.0, 1.0), hh, hh / 2.0, c);
         }
     }
 
     /// A small lit or dark box with a label inside, for switches and buttons.
     pub fn chip(&self, x: f32, y: f32, w: f32, hh: f32, on: bool, label: &str) {
-        self.rect(x, y, w, hh, if on { alpha(ON, 0x40) } else { OFF });
-        self.outline(x, y, w, hh, 0.0012, if on { ON } else { LINE });
+        self.round(x, y, w, hh, 0.007, if on { alpha(ON, 0x40) } else { OFF });
+        self.ring(x, y, w, hh, 0.007, if on { ON } else { LINE });
         self.text(label, x + w / 2.0, y + hh * 0.5 - 0.0085, 0.017, if on { ON } else { DIM }, 1);
     }
 }
@@ -227,6 +284,16 @@ impl Sink for Recorder {
     }
     fn text(&self, s: &str, x: f32, y: f32, size: f32, _c: u32, align: i32) {
         self.texts.borrow_mut().push((s.to_string(), x, y, size, align));
+    }
+    fn gradient(&self, x: f32, y: f32, w: f32, h: f32, _t: u32, _b: u32, _r: f32, _l: f32) -> bool {
+        self.rects.borrow_mut().push((x, y, w, h));
+        true
+    }
+    fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, _font: i32) {
+        self.text(s, x, y, size, c, align);
+    }
+    fn image(&self, _id: i32, x: f32, y: f32, w: f32, h: f32) {
+        self.rects.borrow_mut().push((x, y, w, h));
     }
 }
 

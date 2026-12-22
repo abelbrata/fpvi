@@ -16,10 +16,12 @@ FPVI is GPL-3.0-or-later (see `LICENSE`). Every license below works with GPL-3.0
 
 The `libfpv.dll` in the release is an unmodified build of the submodule above. Its source is at that link, and in this repository as a submodule.
 
-## How it works (no code copied)
+## How it works
 
 FPVI is written from scratch in Rust. The way libfpv is loaded, the script camera and its Euler order, the map streaming focus, the collision
 probes and the keys were learned from the following GPL-3.0 mods:
+
+One part is taken over from Vice City FPV: how the game's own HUD is hidden (`src/gamehud.rs`: the function places, their first bytes and the two UI contexts).
 
 | Work | By |
 |---|---|
@@ -31,4 +33,5 @@ Their own credits (NoclipFPV, Printathan, schuberty, DeraFPV and others) are in 
 
 ## Images
 
+The `docs/media/ui-*.webp` pictures are drawn by the mod's own UI code (`examples/uishot.rs`).
 The banner in `docs/media/banner.webp` was made with AI tools for this project.

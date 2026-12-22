@@ -9,10 +9,14 @@ pub static HUD: AtomicBool = AtomicBool::new(true);
 pub static STICKS: AtomicBool = AtomicBool::new(true);
 pub static AUDIO: AtomicBool = AtomicBool::new(true);
 pub static STICK_ARM: AtomicBool = AtomicBool::new(true);
+/// Hide the game's own HUD (minimap) while flying.
+pub static HIDE_GAME_HUD: AtomicBool = AtomicBool::new(true);
 pub static PERF: AtomicBool = AtomicBool::new(false);
 static VOLUME: AtomicU32 = AtomicU32::new(0x3f4ccccd); // 0.8
 static MODE: AtomicI32 = AtomicI32::new(1);
 static AIR: AtomicI32 = AtomicI32::new(2);
+
+static DRONE: AtomicI32 = AtomicI32::new(crate::drones::DEFAULT as i32);
 
 /// Flight mode: 0 follow the radio's AUX2 switch, 1 acro, 2 angle, 3 horizon.
 pub const MODES: [&str; 4] = ["Radio", "Acro", "Angle", "Horizon"];
@@ -27,9 +31,20 @@ pub fn init(cfg: &Config) {
     AUDIO.store(cfg.audio, Relaxed);
     STICK_ARM.store(cfg.stick_arm, Relaxed);
     PERF.store(cfg.perf, Relaxed);
+    HIDE_GAME_HUD.store(cfg.hide_game_hud, Relaxed);
+    set_drone(cfg.drone as i32);
     set_volume(cfg.volume);
     MODE.store(cfg.flight_mode.unwrap_or(if cfg.sources[5] == Source::None { 1 } else { 0 }), Relaxed);
     AIR.store(cfg.flight_air.unwrap_or(if cfg.sources[8] == Source::None { 2 } else { 0 }), Relaxed);
+}
+
+/// Index into `drones::DRONES`.
+pub fn drone() -> i32 {
+    DRONE.load(Relaxed)
+}
+
+pub fn set_drone(i: i32) {
+    DRONE.store(i.clamp(0, crate::drones::DRONES.len() as i32 - 1), Relaxed);
 }
 
 pub fn volume() -> f32 {

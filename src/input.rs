@@ -34,6 +34,7 @@ pub const ACT_RIGHT: u32 = 1 << 13;
 pub const ACT_SETSTART: u32 = 1 << 14;
 pub const ACT_TAB_PREV: u32 = 1 << 15;
 pub const ACT_TAB_NEXT: u32 = 1 << 16;
+pub const ACT_HUD: u32 = 1 << 17;
 
 /// Actions waiting for the script fiber.
 static PENDING: AtomicU32 = AtomicU32::new(0);
@@ -143,7 +144,8 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
     let first_press = is_new_press(key, up, was_down != 0);
     let mut mods = modifiers();
     mods.alt |= alt != 0;
-    if first_press && mods.ctrl && mods.alt {
+    let modifier = matches!(key, 0x10..=0x12 | 0xA0..=0xA5);
+    if first_press && !modifier && mods.ctrl && mods.alt {
         crate::log!("key: ctrl+alt+{key:#x} flying {flying}");
     }
 
@@ -207,6 +209,8 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
                     set(ACT_MOVE)
                 } else if cfg.key_props.matches(key, mods) {
                     set(ACT_PROPS)
+                } else if cfg.key_hud.matches(key, mods) {
+                    set(ACT_HUD)
                 }
             }
         }
@@ -224,10 +228,30 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
     }
 }
 
-/// Starts the radio thread. It lives as long as the process.
+/// Starts the radio thread. It lives until the plugin is unloaded.
 pub fn spawn_radio(cfg: Arc<Config>, api: &'static Api) {
-    let _ = std::thread::Builder::new().name("fpvi-radio".into()).spawn(move || radio_loop(&cfg, api));
+    STOP.store(false, Ordering::Release);
+    let t = std::thread::Builder::new().name("fpvi-radio".into()).spawn(move || radio_loop(&cfg, api)).ok();
+    *RADIO_THREAD.lock().unwrap_or_else(|e| e.into_inner()) = t;
 }
+
+/// Ends the radio thread before a plugin reload unloads this DLL. Never waits longer than half a second.
+pub fn stop_radio() {
+    STOP.store(true, Ordering::Release);
+    if let Some(t) = RADIO_THREAD.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        use std::os::windows::io::AsRawHandle;
+        unsafe { windows_sys::Win32::System::Threading::WaitForSingleObject(t.as_raw_handle(), 500) };
+    }
+}
+
+/// Forgets that the sticks armed the drone, so a swapped one waits for a new gesture.
+pub fn forget_arming() {
+    REARM.store(true, Ordering::Release);
+}
+
+static REARM: AtomicBool = AtomicBool::new(false);
+static STOP: AtomicBool = AtomicBool::new(false);
+static RADIO_THREAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
 
 fn radio_loop(cfg: &Config, api: &'static Api) {
     unsafe { timeBeginPeriod(1) };
@@ -237,7 +261,7 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
     let mut injecting = false;
     let mut arming = crate::arming::StickArm::default();
     let mut last = std::time::Instant::now();
-    loop {
+    while !STOP.load(Ordering::Acquire) {
         if !FLYING.load(Ordering::Relaxed) {
             if injecting {
                 unsafe { (api.fpv_input_clear_channels)() };
@@ -247,6 +271,9 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
             last = std::time::Instant::now();
             std::thread::sleep(Duration::from_millis(50));
             continue;
+        }
+        if REARM.swap(false, Ordering::AcqRel) {
+            arming.reset();
         }
         let now_wanted = DEVICE.load(Ordering::Acquire);
         if now_wanted != wanted {
@@ -287,8 +314,6 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
         }
         std::thread::sleep(Duration::from_millis(2));
     }
-    // The loop runs for the life of the process, so timeEndPeriod is never needed.
-    #[allow(unreachable_code)]
     unsafe {
         timeEndPeriod(1)
     };

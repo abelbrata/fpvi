@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="versi" src="https://img.shields.io/badge/versi-1.0.0-2ee6c8">
+  <img alt="versi" src="https://img.shields.io/badge/versi-1.1.0-2ee6c8">
   <img alt="lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-blue">
   <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
@@ -20,6 +20,7 @@
 
 ## Isi
 
+- [Tampilan](#tampilan)
 - [Fitur](#fitur)
 - [Yang dibutuhkan](#yang-dibutuhkan)
 - [Cara pasang](#cara-pasang)
@@ -27,6 +28,7 @@
 - [Radio dan remote DJI](#radio-dan-remote-dji)
 - [Tombol](#tombol)
 - [Menu](#menu)
+- [Pilihan drone](#pilihan-drone)
 - [Titik start dan reset](#titik-start-dan-reset)
 - [Performa](#performa)
 - [Masalah umum](#masalah-umum)
@@ -34,13 +36,26 @@
 - [Build dari source](#build-dari-source)
 - [Kredit dan lisensi](#kredit-dan-lisensi)
 
+## Tampilan
+
+<p align="center">
+  <img src="docs/media/ui-drone.webp" alt="Tab DRONE" width="49%">
+  <img src="docs/media/ui-fly.webp" alt="Tab FLY" width="49%">
+  <img src="docs/media/ui-view.webp" alt="Tab VIEW" width="49%">
+  <img src="docs/media/ui-hud.webp" alt="HUD terbang" width="49%">
+</p>
+<p align="center"><sub>Dirender dari kode UI mod dengan data contoh. Ini bukan tangkapan layar dari dalam game.</sub></p>
+
 ## Fitur
 
 - **Betaflight asli di dalam game.** Penerbangan dijalankan oleh firmware Betaflight lewat [libfpv](https://github.com/bwcon/libfpv):
   rates, angle, horizon, air mode, arming, dan turtle mode bekerja seperti di quad sungguhan.
 - **Radio USB atau remote DJI.** Radio EdgeTX/OpenTX/RadioMaster dalam mode USB Joystick, dan remote DJI yang tampil sebagai joystick di Windows.
 - **Wizard kalibrasi di dalam game** dengan tampilan stik, axis, tombol, dan switch yang hidup. Pilih controller dengan Tab.
-- **Menu bertab** (FLY, VIEW, AUDIO, RADIO) dengan panel radio hidup di sebelah kanan. Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
+- **Tujuh drone,** dari Tinywhoop 65 mm sampai quad freestyle dan racing 5 inci, masing-masing dengan berat, motor, baling-baling, dan baterai sendiri.
+- **Preview 3D di menu** yang miring, berputar, dan naik mengikuti stik, jadi setiap channel bisa dicek sebelum terbang.
+- **Tampilan bersih:** tekan **H** saat terbang untuk menyembunyikan HUD drone. Minimap dan HUD bawaan game juga bisa disembunyikan.
+- **Menu bertab** (FLY, DRONE, VIEW, AUDIO, RADIO). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
 - **Arm dengan stik** (throttle bawah, yaw kanan, pitch bawah, roll kiri), atau dengan switch.
 - **Titik start sendiri:** simpan posisi mana pun, atau pakai waypoint di peta game.
 - **Suara motor** dari RPM tiap motor, **HUD** (status, baterai, kecepatan, ketinggian, stik, switch), dan tiga kamera: FPV, chase, line of sight.
@@ -74,7 +89,7 @@ Unduh `ViceHook-0.27.1-windows-x64.zip` dari [rilis ViceHook](https://github.com
 lalu salin **hanya `ViceHook.dll`** ke folder `mods`. Jangan salin `ViceMenu.asi` dan `ViceLua.asi`: keduanya menambah menu dan tombol
 sendiri yang bisa bentrok dengan mod lain, dan FPVI tidak membutuhkannya.
 
-**3. Pasang FPVI.** Unduh `FPVI-1.0.0.zip` dari [halaman Releases](https://github.com/abelbrata/fpvi/releases) dan ekstrak.
+**3. Pasang FPVI.** Unduh `FPVI-x.y.z.zip` terbaru dari [halaman Releases](https://github.com/abelbrata/fpvi/releases) dan ekstrak.
 Salin isi folder `mods` di dalamnya ke folder `mods` runner Anda, sehingga hasilnya:
 
 ```
@@ -135,6 +150,7 @@ Catatan:
 | **R** | Sama dengan Ctrl+Alt+R | saat terbang |
 | **Y** | Pindahkan pemain ke posisi drone dan berhenti terbang | saat terbang |
 | **P** | Baling-baling baru | saat terbang |
+| **H** | Sembunyikan atau tampilkan HUD drone | saat terbang |
 
 Tombol tanpa Ctrl+Alt hanya aktif saat drone terbang dan menu tertutup. F8 sampai F12 sengaja tidak dipakai (sudah dipakai mod lain).
 Semuanya bisa diubah di `fpvi.ini` (`key.*`).
@@ -154,14 +170,30 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 
 | Tab | Pengaturan |
 |---|---|
-| **FLY** | Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
-| **VIEW** | Camera, HUD, Stick display, Performance info |
+| **FLY** | Take off / Land, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
+| **VIEW** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info |
 | **AUDIO** | Motor sound, Volume |
 | **RADIO** | Arm with sticks, Radio setup |
 
-Panel **LIVE RADIO** di sebelah kanan menampilkan controller yang terbaca, dua stik, enam switch, dan kisi tombol secara langsung, di semua tab.
+Di tab FLY dan DRONE, sisi kanan menampilkan drone yang bergerak mengikuti stik. Di tab lain, panel **Live radio** menampilkan controller yang terbaca,
+dua stik, enam switch, dan kisi tombol secara langsung.
 Mode **Radio** memberi kendali ke switch AUX2 (angle) dan AUX5 (air mode) di radio Anda. Horizon memakai rentang tengah AUX2,
 yang ditambahkan ke Betaflight saat terbang pertama (`aux 6 2 1 1300 1700`).
+
+## Pilihan drone
+
+| Drone | Motor | Baterai | Karakter |
+|---|---|---|---|
+| Tinywhoop 65 mm | 0702 25000KV | 1S 320 mAh | Mungil dengan pelindung, untuk celah sempit |
+| 3 inch | 1407 3600KV | 4S 850 mAh | Kecil, enak di antara gedung |
+| 3.5 inch Ultralight | 1404 3800KV | 4S 550 mAh | Sangat ringan dan lincah |
+| 4 inch | 1606 3300KV | 4S 850 mAh | Serbaguna dan tangguh |
+| **5 inch Freestyle** (bawaan) | 2207 1950KV | 6S 1100 mAh | Bertenaga dan halus |
+| 5 inch Racer 6S | 2208 1900KV | 6S 1100 mAh | Cepat dan tajam |
+| 5 inch Racer 4S | 2203.5 2800KV | 4S 1300 mAh | Ringkas, respons instan |
+
+Semuanya preset fisik dari libfpv. Pilihan disimpan sebagai `drone.type` di `fpvi.ini`. Memilih drone lain saat terbang menaruhnya di titik start dalam keadaan disarm.
 
 ## Titik start dan reset
 
@@ -201,7 +233,8 @@ Kalau melapor masalah, sertakan `mods\FPVI\fpvi.log` dan `mods\ViceHook.log`.
 ## Keterbatasan
 
 - Diuji di VODKA, game build 1.0.2.1. Build game lain belum diuji, dan ViceHook mungkin tidak mengenalinya.
-- Belum ada model 3D drone (kamera chase dan line of sight tidak menampilkan drone), efek lensa fisheye, OSD bergaya Betaflight, balapan, atau trik freestyle.
+- Belum ada model 3D drone di dunia game, baru di menu (kamera chase dan line of sight tidak menampilkan drone), efek lensa fisheye, OSD bergaya Betaflight, balapan, atau trik freestyle.
+- Menyembunyikan HUD bawaan game hanya bekerja di game build 1.0.2.1. Di build lain HUD itu tetap tampil.
 - Suara motor tidak mengecil menurut jarak di kamera chase dan LOS.
 - Mode keyboard dan gamepad cadangan libfpv selalu angle.
 - `libfpv.dll` di rilis dibuat dari bwcon/libfpv pada commit `05d11f3` (cabang utama), bukan cabang `sync-1.6.1`.
@@ -221,10 +254,12 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 70+ test: kalibrasi, arming, menu, tata letak layar
+cargo test                                                    # 80+ test: kalibrasi, arming, menu, preview, tata letak layar
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio
+cargo run --release --example presets -- path\ke\libfpv.dll   # terbangkan semua jenis drone tanpa game
+cargo run --release --example uishot -- suatu\folder          # gambar menu dan HUD ke SVG
 ```
 
 `libfpv.dll` dibuat dari [bwcon/libfpv](https://github.com/bwcon/libfpv) (submodule di `third_party/libfpv-bwcon`) dengan MSYS2 mingw64
@@ -247,7 +282,7 @@ Kredit lengkap ada di [THIRD_PARTY.md](THIRD_PARTY.md). Ringkasnya:
   Memuat [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt, dan Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) oleh **Ethan Aldrich** (MIT): host script dan fungsi yang diikat di `src/hook.rs`.
 - Acuan cara kerja (kamera script, fokus streaming peta, probe tabrakan, memuat libfpv): Vice City FPV dan gtave-fpv oleh **bwcon**, dan gtaiv-fpv oleh **hammerill**.
-  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu, dan tidak menyalin kode mereka.
+  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Satu hal yang diambil langsung adalah cara menyembunyikan HUD game (`src/gamehud.rs`), dari Vice City FPV.
 - Daftar perintah game (id native) berasal dari ScriptHook VI NativeDB (CC BY 4.0), lewat SDK ViceHook.
 
 FPVI adalah proyek komunitas dan tidak berafiliasi dengan pembuat game, ViceHook, atau libfpv.
