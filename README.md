@@ -124,7 +124,7 @@ mods\
 
 1. Plug in your radio, set it to **USB Joystick** mode (EdgeTX: System, Hardware, USB mode), and turn it on.
 2. In the game, stand somewhere open and press **Ctrl+Alt+C**. Follow the wizard on screen (see [Radio and DJI remote](#radio-and-dji-remote)).
-3. Press **Ctrl+Alt+F**. The drone appears 2 m in front of you and the camera switches to the drone's view.
+3. Press **Ctrl+Alt+D** and click the big **START FLYING** button (or press **Space**). **Ctrl+Alt+F** does the same without the menu. The drone appears 2 m in front of you and the camera switches to the drone's view.
 4. Arm: turn on the arm switch, or do the stick gesture (throttle down, yaw right, pitch down, roll left, hold for 1 second).
 5. Raise the throttle. Press **Ctrl+Alt+F** again to land and get your character back.
 
@@ -194,6 +194,8 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, and a row with your version to check or install |
 
+**The big button** starts what the tab is about: START FLYING, START RACE or START KAMIKAZE. In the air it says LAND. **Space** presses it.
+
 **Mouse:** point to select, click to change or pick, drag the volume, right click for the previous value. While the menu is open the mouse and
 keyboard stay out of the game, the view on foot stands still and a drone in the air is paused. The game world itself keeps running.
 
@@ -218,7 +220,7 @@ These are libfpv's physical presets. The choice is saved as `drone.type` in `fpv
 
 ## Racing
 
-Open the menu, go to **RACE**, choose an arena and press **Start**. FPVI loads the map there, places the gates over the ground and puts
+Open the menu, go to **RACE**, choose an arena and press **START RACE**. FPVI loads the map there, places the gates over the ground and puts
 your drone in front of the first one. Arm and fly through the first gate: that starts the clock. The one after it is already showing.
 
 **Gates** chooses how they look:
@@ -329,7 +331,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 104 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 106 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons

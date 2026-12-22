@@ -180,6 +180,13 @@ pub const MENU_W: f32 = 1.44;
 pub const MENU_H: f32 = 0.70;
 pub const MENU_TOP: f32 = 0.15;
 
+/// The big button that starts it all, under the right column: x, y, w, h.
+fn start_box(ar: Area) -> Area {
+    let inner = ar.w - 2.0 * PAD;
+    let x = ar.x + PAD + inner * 0.5 + 0.024;
+    Area { x, y: ar.y + ROWS_Y + ROWS as f32 * ROW_H + 0.009, w: ar.right() - PAD - x, h: 0.070 }
+}
+
 /// Cuts `s` into lines no wider than `max_w`, at spaces.
 fn wrap(s: &str, size: f32, max_w: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
@@ -368,6 +375,8 @@ pub enum Hit {
     Row { n: usize, back: bool, slide: Option<i32> },
     Close,
     Fly,
+    /// The big button.
+    Start,
 }
 
 /// Finds what is at (`x`, `y`), in window heights, on a window `a` heights wide. Same measures as `draw_menu`.
@@ -380,6 +389,10 @@ pub fn menu_hit(a: f32, menu: &Menu, x: f32, y: f32) -> Hit {
     let dy = y - MENU_TOP;
     if (TABS_Y..TABS_Y + 0.044).contains(&dy) {
         return Hit::Tab(((x - lx) / inner * TABS.len() as f32) as usize);
+    }
+    let b = start_box(Area { x: (a - w) / 2.0, y: MENU_TOP, w, h: MENU_H });
+    if (b.x..b.right()).contains(&x) && (b.y..b.bottom()).contains(&y) {
+        return Hit::Start;
     }
     if (MENU_H - 0.060..MENU_H - 0.020).contains(&dy) {
         return match ((x - lx) / inner * 5.0) as usize {
@@ -472,7 +485,7 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
                 // A button: filled for the main action and the drone in use.
                 let t = it.text();
                 let w = (ui::text_w(&t, 0.017) + 0.030).min(lw * 0.4);
-                let main = it.id == crate::menu::Id::Fly || (it.kind() == Kind::Pick && it.value != 0);
+                let main = it.kind() == Kind::Pick && it.value != 0;
                 let (bg, fg) = if main { (ui::ACCENT, DARK) } else { (0x323d4bff, ui::TEXT) };
                 ui.round(right - w, y + (rh - 0.031) / 2.0, w, 0.031, 0.0155, bg);
                 ui.fit(&t, right - w / 2.0, y + (rh - 0.017) / 2.0 - 0.001, 0.017, fg, 1, w - 0.016);
@@ -482,9 +495,19 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     // What the selected row does.
     let panel_h = ROWS as f32 * ROW_H - 0.007;
     let hint_y = top + panel_h + 0.016;
-    for (n, line) in wrap(menu.current().hint(), 0.0175, inner).iter().take(3).enumerate() {
-        ui.fit(line, lx, hint_y + n as f32 * 0.027, 0.0175, ui::DIM, 0, inner);
+    for (n, line) in wrap(menu.current().hint(), 0.0165, lw).iter().take(3).enumerate() {
+        ui.fit(line, lx, hint_y + n as f32 * 0.025, 0.0165, ui::DIM, 0, lw);
     }
+
+    // The way in: one big button, the same on every tab.
+    let b = start_box(ar);
+    let (_, label) = menu.start();
+    let (hi, lo) = if label.starts_with("START") { (0x46f5d9ff, 0x22c9aeff) } else { (0xffc96bff, 0xf0a030ff) };
+    ui.fade(b.x, b.y, b.w, b.h, 0.018, hi, lo);
+    let kw = ui::text_w("SPACE", 0.0135) + 0.022;
+    ui.title(label, b.x + (b.w - kw - 0.018) / 2.0, b.y + 0.016, 0.036, DARK, 1, b.w - kw - 0.06);
+    ui.round(b.right() - kw - 0.018, b.y + 0.021, kw, 0.028, 0.007, ui::alpha(DARK, 0x30));
+    ui.fit("SPACE", b.right() - kw / 2.0 - 0.018, b.y + 0.0278, 0.0135, DARK, 1, kw);
 
     // Right column: the drone where it is chosen and flown, the radio elsewhere.
     let right = Area { x: lx + lw + 0.024, y: top, w: inner - lw - 0.024, h: panel_h };
@@ -895,6 +918,9 @@ mod tests {
                         assert_eq!(menu_hit(a, &m, x, y), Hit::Tab(i), "aspect {a}");
                     }
                     if a > 1.3 {
+                        let (x, y) = find("SPACE");
+                        assert_eq!(menu_hit(a, &m, x, y), Hit::Start);
+                        assert!(wrap(m.current().hint(), 0.0165, (MENU_W.min(a - 0.04) - 2.0 * PAD) * 0.5).len() <= 3 || a < 1.7, "{}", m.current().hint());
                         let (x, y) = find("Close");
                         assert_eq!(menu_hit(a, &m, x + 0.01, y), Hit::Close);
                         let (x, y) = find("Take off");

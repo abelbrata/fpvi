@@ -5,6 +5,8 @@
 - Fixed: Ctrl+Alt shortcuts did nothing while flying. Windows does not always report Ctrl and Alt to a mod during a flight, so FPVI now also follows the key events itself. New single keys work in flight too: M opens the menu, L lands.
 - Racing: nine arenas of its own on the beach, up over the city, across rooftops, in the mountains, over the swamp, at the airport, on an island, at a sawmill and wherever you stand. Square gates, laps, lap times and saved best laps. R goes back to the last gate, Ctrl+Alt+R starts over.
 - Kamikaze mode: the drone carries a charge that goes off on impact, with X or with AUX3. It marks a vehicle as the target, shows the blast from outside and gives you a new drone. Three blast sizes.
+- A big start button in the menu, on every tab: START FLYING, START RACE or START KAMIKAZE. Click it or press Space.
+- The motors go quiet when the drone blows up, and while the menu holds it in the air.
 - Camera angle from 0 to 70 degrees: Page Up / Page Down or Ctrl + / Ctrl - in flight, or OPTIONS, Camera angle.
 - Race gates stand in the game world, so they no longer shake with frame generation. The square frames are still there as a choice (RACE, Gates).
 - Updates: FPVI tells you when a new version is out and installs it from the menu, or by itself if you choose Automatic.

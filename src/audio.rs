@@ -40,6 +40,23 @@ pub fn beep(hz: u32, ms: u32) {
     BEEP_LEFT.store(RATE * ms / 1000, Ordering::Relaxed);
 }
 
+/// The drone stands still (menu) or is gone (blown up): its motors must not hum on.
+static MUTE: AtomicBool = AtomicBool::new(false);
+
+pub fn mute(on: bool) {
+    MUTE.store(on, Ordering::Relaxed);
+}
+
+/// Fades the motors out in about 10 ms when muted, and back in over 200 ms. `gain` carries on between buffers.
+fn fade(mix: &mut [f32], gain: &mut f32, muted: bool) {
+    let step = if muted { -1.0 / (0.01 * RATE as f32) } else { 1.0 / (0.2 * RATE as f32) };
+    for s in mix.chunks_exact_mut(2) {
+        *gain = (*gain + step).clamp(0.0, 1.0);
+        s[0] *= *gain;
+        s[1] *= *gain;
+    }
+}
+
 /// Adds the waiting beep to stereo samples. `phase` carries on between buffers.
 fn mix_beep(mix: &mut [f32], phase: &mut f32, volume: f32) {
     let left = BEEP_LEFT.load(Ordering::Relaxed);
@@ -116,13 +133,14 @@ fn run(api: &'static Api) {
             h.dwFlags |= WHDR_DONE; // free to fill
         }
         let mut mix = vec![0.0f32; FRAMES * CHANNELS as usize];
-        let mut phase = 0.0;
+        let (mut phase, mut gain) = (0.0, 1.0);
         while RUN.load(Ordering::Acquire) {
             for (h, buf) in hdr.iter_mut().zip(pcm.iter_mut()) {
                 if h.dwFlags & WHDR_DONE == 0 {
                     continue;
                 }
                 (api.fpv_audio_read)(mix.as_mut_ptr(), FRAMES as u32);
+                fade(&mut mix, &mut gain, MUTE.load(Ordering::Relaxed));
                 mix_beep(&mut mix, &mut phase, crate::settings::volume());
                 to_pcm(&mix, buf);
                 h.dwFlags &= !WHDR_DONE;
@@ -156,6 +174,18 @@ mod tests {
         mix = [0.0; 1024];
         mix_beep(&mut mix, &mut phase, 1.0);
         assert_eq!(mix, [0.0; 1024]);
+    }
+
+    #[test]
+    fn a_stopped_drone_goes_quiet_without_a_click() {
+        let (mut mix, mut gain) = ([1.0f32; 1024], 1.0);
+        fade(&mut mix, &mut gain, true);
+        assert!(mix[0] > 0.99 && mix[1000..] == [0.0; 24]);
+        for _ in 0..20 {
+            mix = [1.0; 1024];
+            fade(&mut mix, &mut gain, false);
+        }
+        assert_eq!(mix, [1.0; 1024]);
     }
 
     #[test]

@@ -39,6 +39,8 @@ pub const ACT_HUD: u32 = 1 << 17;
 pub const ACT_CHECK: u32 = 1 << 18;
 /// Set off the kamikaze charge.
 pub const ACT_BOOM: u32 = 1 << 19;
+/// Space: the big button of the menu.
+pub const ACT_START: u32 = 1 << 22;
 pub const ACT_ANGLE_UP: u32 = 1 << 20;
 pub const ACT_ANGLE_DOWN: u32 = 1 << 21;
 
@@ -191,6 +193,7 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
             0x25 => ACT_LEFT,
             0x27 => ACT_RIGHT,
             0x0D if first_press => ACT_CONFIRM,
+            0x20 if first_press => ACT_START,
             0x1B if first_press => ACT_CANCEL,
             0x51 | 0x21 if first_press => ACT_TAB_PREV, // Q, Page Up
             0x45 | 0x22 if first_press => ACT_TAB_NEXT, // E, Page Down

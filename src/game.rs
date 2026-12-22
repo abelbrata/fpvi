@@ -6,7 +6,7 @@ use crate::fpv::{self, Api, Camera, Drone, Frame, RaycastHit};
 use crate::hook::{Entity, Hook};
 use crate::audio;
 use crate::calib::Wizard;
-use crate::input::{self, ACT_ANGLE_DOWN, ACT_ANGLE_UP, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
+use crate::input::{self, ACT_ANGLE_DOWN, ACT_ANGLE_UP, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_START, ACT_UP, FLYING, MENU, WIZARD};
 use crate::rc;
 use crate::menu::{self, Menu};
 use crate::screens;
@@ -962,6 +962,7 @@ impl Game {
         if s.paused != on {
             if let Some(api) = self.api() {
                 unsafe { (api.fpv_set_paused)(on as i32) };
+                audio::mute(on);
                 s.paused = on;
             }
         }
@@ -1032,6 +1033,7 @@ impl Game {
             screens::Hit::Tab(t) if pressed & 1 != 0 => m.go_tab(t),
             screens::Hit::Close if pressed & 1 != 0 => *actions |= ACT_CANCEL,
             screens::Hit::Fly if pressed & 1 != 0 => events.push(menu::Event::Open(menu::Id::Fly)),
+            screens::Hit::Start if pressed & 1 != 0 => events.push(menu::Event::Open(m.start().0)),
             _ => {}
         }
         (now.inside != 0).then_some(at)
@@ -1062,6 +1064,9 @@ impl Game {
             }
             if actions & ACT_CONFIRM != 0 {
                 events.push(m.enter());
+            }
+            if actions & ACT_START != 0 {
+                events.push(menu::Event::Open(m.start().0));
             }
             let pointer = self.menu_mouse(h, m, &mut events, &mut actions);
             for e in events {
@@ -1138,7 +1143,7 @@ impl Game {
             }
         }
         let close = actions & ACT_CANCEL != 0;
-        actions &= !(ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_CHECK | ACT_BOOM | ACT_MOVE | ACT_PROPS);
+        actions &= !(ACT_START | ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_CHECK | ACT_BOOM | ACT_MOVE | ACT_PROPS);
         if open_radio && !self.flying() {
             actions |= ACT_CALIB;
         }

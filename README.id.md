@@ -122,7 +122,7 @@ mods\
 
 1. Colok radio, set ke mode **USB Joystick** (EdgeTX: System, Hardware, USB mode), dan nyalakan.
 2. Di game, berdiri di tempat lapang lalu tekan **Ctrl+Alt+C**. Ikuti petunjuk wizard di layar (lihat [Radio dan remote DJI](#radio-dan-remote-dji)).
-3. Tekan **Ctrl+Alt+F**. Drone muncul 2 m di depan Anda dan kamera pindah ke sudut pandang drone.
+3. Tekan **Ctrl+Alt+D**, lalu klik tombol besar **START FLYING** (atau tekan **Spasi**). **Ctrl+Alt+F** melakukan hal yang sama tanpa menu. Drone muncul 2 m di depan Anda dan kamera pindah ke sudut pandang drone.
 4. Arm: nyalakan switch arm, atau lakukan gerakan stik (throttle bawah, yaw kanan, pitch bawah, roll kiri, tahan 1 detik).
 5. Naikkan throttle. **Ctrl+Alt+F** lagi untuk mendarat dan kembali ke karakter Anda.
 
@@ -192,6 +192,8 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
 
+**Tombol besar** memulai isi tab yang terbuka: START FLYING, START RACE, atau START KAMIKAZE. Di udara tulisannya LAND. **Spasi** menekannya.
+
 **Mouse:** arahkan untuk memilih, klik untuk mengubah, geser bar volume, klik kanan untuk nilai sebelumnya. Selama menu terbuka, mouse dan
 keyboard tidak masuk ke game, kamera diam, dan drone yang sedang terbang di-pause. Dunia gamenya sendiri tetap berjalan.
 
@@ -216,7 +218,7 @@ Semuanya preset fisik dari libfpv. Pilihan disimpan sebagai `drone.type` di `fpv
 
 ## Balapan
 
-Buka menu, pindah ke **RACE**, pilih arena, lalu tekan **Start**. FPVI memuat peta di sana, menaruh gerbang mengikuti permukaan tanah, dan
+Buka menu, pindah ke **RACE**, pilih arena, lalu tekan **START RACE**. FPVI memuat peta di sana, menaruh gerbang mengikuti permukaan tanah, dan
 menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang pertama: saat itu waktu mulai berjalan. Gerbang sesudahnya sudah ikut terlihat.
 
 **Gates** menentukan bentuk gerbang:
@@ -327,7 +329,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 104 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 106 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio

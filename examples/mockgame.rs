@@ -263,6 +263,16 @@ fn main() {
         m.check(&format!("Ctrl and key {vk:#x}: {want}"), m.sees(want));
     }
     m.check("the new angle is saved", m.until(3.0, || !m.sees("CAMERA ANGLE") && std::fs::read_to_string(m.dir.join("FPVI/fpvi.ini")).is_ok_and(|t| t.contains("view.angle = 34"))));
+    m.tap(b'M');
+    m.check("the big button says LAND in the air", m.sees("LAND") && m.sees("SPACE"));
+    m.tap(0x20);
+    m.check("Space lands", m.until(1.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0));
+    m.wait(0.7);
+    m.combo(b'D');
+    m.check("on foot it says START FLYING", m.sees("START FLYING"));
+    m.tap(0x20);
+    m.check("Space takes off", m.until(8.0, || m.sees("ALTITUDE") && !m.sees("KAMIKAZE")));
+    m.wait(0.7);
     m.combo(b'F');
     m.check("Ctrl+Alt+F lands", m.until(1.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[2 + 6] == 0.0));
     m.wait(0.7);

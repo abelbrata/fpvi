@@ -243,6 +243,19 @@ impl Menu {
         matches!(self.tab, TAB_FLY | TAB_DRONE | TAB_STRIKE)
     }
 
+    /// The big button: what it does on this tab, and what it says.
+    pub fn start(&self) -> (Id, &'static str) {
+        if self.tab == TAB_RACE {
+            return (Id::Race, if self.value(Id::Race) != 0 { "QUIT RACE" } else { "START RACE" });
+        }
+        let label = match (self.value(Id::Fly) != 0, self.value(Id::Strike) != 0) {
+            (true, _) => "LAND",
+            (_, true) => "START KAMIKAZE",
+            _ => "START FLYING",
+        };
+        (Id::Fly, label)
+    }
+
     /// Marks drone `n` as the picked one.
     pub fn pick_drone(&mut self, n: i32) {
         for i in &mut self.items {
@@ -363,6 +376,21 @@ mod tests {
             Id::Hud | Id::Sound | Id::Drone(4) => 1,
             _ => 0,
         })
+    }
+
+    #[test]
+    fn the_big_button_says_what_it_does() {
+        let mut m = Menu::new(&|_| 0);
+        assert_eq!(m.start(), (Id::Fly, "START FLYING"));
+        m.set(Id::Strike, 1);
+        assert_eq!(m.start(), (Id::Fly, "START KAMIKAZE"));
+        m.go_tab(TAB_RACE);
+        assert_eq!(m.start(), (Id::Race, "START RACE"));
+        m.set(Id::Race, 1);
+        m.set(Id::Fly, 1);
+        assert_eq!(m.start(), (Id::Race, "QUIT RACE"));
+        m.go_tab(TAB_FLY);
+        assert_eq!(m.start(), (Id::Fly, "LAND"));
     }
 
     #[test]
