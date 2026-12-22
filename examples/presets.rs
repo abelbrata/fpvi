@@ -33,7 +33,7 @@ fn fly(api: &Api, drone: *mut fpv::Drone, frame: &mut Frame, secs: f32, ch: [f32
 fn main() {
     let dll = std::env::args().nth(1).expect("usage: presets <libfpv.dll>");
     let api = Api::load(std::path::Path::new(&dll)).unwrap_or_else(|e| panic!("{e}"));
-    let dir = std::env::temp_dir().join("fpvi-presets");
+    let dir = std::env::temp_dir().join(format!("fpvi-presets-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     let mut bad = 0;
     for round in 0..2 {
@@ -130,7 +130,14 @@ fn main() {
         let on = [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
         let mut off = on;
         off[4] = -1.0;
-        fly(&api, drone, &mut frame, 0.8, off);
+        // The last check left it in the air. Put back once the motors have run down, else it falls over.
+        for secs in [1.5, 1.0] {
+            unsafe {
+                (api.fpv_drone_repair)(drone);
+                (api.fpv_drone_reset)(drone, &[0.0; 3], &[0.0, 0.0, 0.0, 1.0]);
+            }
+            fly(&api, drone, &mut frame, secs, off);
+        }
         fly(&api, drone, &mut frame, 0.4, on);
         let before = frame.armed();
         let mut t = fpvi::turtle::Turtle::default();
@@ -164,6 +171,7 @@ fn main() {
             tick(frame, 0.06);
             unsafe { (api.fpv_input_key)(fpv::key::ENTER, 0) };
             tick(frame, 0.5);
+            println!("     Enter: armed={} aux1={:.1} {}", frame.armed(), frame.channels[4], frame.arming_text());
             frame.armed()
         };
         let keys = [enter(&mut frame), enter(&mut frame), enter(&mut frame), enter(&mut frame)];
