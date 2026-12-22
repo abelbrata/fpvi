@@ -7,9 +7,9 @@
 <meta name="description" content="Fly FPV drones in the GTA VI port with your own radio and real Betaflight firmware. Seven drones, nine race arenas and a kamikaze mode.">
 <meta property="og:title" content="FPVI: FPV drones for the GTA VI port">
 <meta property="og:description" content="Your radio, real Betaflight, seven drones, nine race arenas and a kamikaze mode.">
-<meta property="og:image" content="https://abelbrata.github.io/fpvi/media/banner.webp">
+<meta property="og:image" content="https://abelbrata.github.io/fpvi/media/fpvi-banner.webp">
 <meta name="theme-color" content="#0b0f14">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cg fill='none' stroke='%232ee6c8' stroke-width='2.5'%3E%3Cpath d='M9 9l14 14M23 9L9 23'/%3E%3Ccircle cx='9' cy='9' r='4'/%3E%3Ccircle cx='23' cy='9' r='4'/%3E%3Ccircle cx='9' cy='23' r='4'/%3E%3Ccircle cx='23' cy='23' r='4'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="media/icon.png">
 <style>
 :root{color-scheme:dark;--bg:#0b0f14;--panel:#121a22;--line:#24313d;--text:#e8eef2;--dim:#9fb0bc;--teal:#2ee6c8;--pink:#ff5fb8;--gate:#ffd23f}
 *{box-sizing:border-box}
@@ -28,7 +28,8 @@ nav{position:sticky;top:0;z-index:2;background:#0b0f14f2;border-bottom:1px solid
 nav .wrap{display:flex;gap:4px 24px;align-items:center;min-height:56px;overflow-x:auto}
 nav a{color:var(--dim);text-decoration:none;white-space:nowrap;padding:10px 0}
 nav a:hover{color:var(--text)}
-nav .name{color:var(--text);font-size:1.25rem;margin-right:auto}
+nav .name{margin-right:auto;flex:none;padding:6px 0}
+nav .name img{width:188px}
 .intro{padding:44px 0 72px}
 .lead{font-size:1.2rem;color:var(--dim)}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 14px}
@@ -82,14 +83,14 @@ footer p{max-width:90ch}
 </head>
 <body>
 <nav aria-label="Main"><div class="wrap">
-  <a class="name" href="#top">FPVI</a>
+  <a class="name" href="#top"><img src="media/logo.png" width="640" height="136" alt="FPVI"></a>
   <a href="#fly">Flying</a><a href="#race">Racing</a><a href="#kamikaze">Kamikaze</a><a href="#keys">Keys</a><a href="#install">Install</a>
   <a href="https://github.com/abelbrata/fpvi">GitHub</a>
   <a class="tip" href="#support">Buy me a coffee</a>
 </div></nav>
 
 <main id="top">
-<div class="hero"><img src="media/banner.webp" width="2000" height="667" alt="Illustration: an FPV drone flying low over a beachfront street at sunset"></div>
+<div class="hero"><img src="media/fpvi-banner.webp" width="2000" height="667" alt="FPVI. Illustration: the view from an FPV drone flying low over a beachfront street at sunset"></div>
 <div class="wrap intro">
   <h1>Fly FPV over Vice City with your own radio</h1>
   <p class="lead">FPVI puts a drone running real Betaflight firmware into the GTA VI port. Plug in the transmitter or DJI remote you fly with, and it handles like a quad.</p>
@@ -127,7 +128,7 @@ footer p{max-width:90ch}
 
 <section id="race"><div class="wrap">
   <h2>Nine arenas to race in</h2>
-  <p>Pick one in the menu. FPVI loads the map there, places the gates and puts you on the start line. The clock starts at the first gate, and your best laps are saved.</p>
+  <p>Pick one in the menu. FPVI loads the map there, places the gates and puts you on the start line. The clock starts at the first gate, and your best laps are saved. Gates come in six shapes: the game's own ring, or a square, ring, hexagon, diamond or arch.</p>
   <ul class="arenas">
       <li>
         <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Ocean Beach Slalom, 12 gates"><polygon points="113,29 107,46 117,62 107,78 117,95 111,113 125,124 132,107 133,78 132,50 128,27 118,16"/><rect x="108.9" y="24.6" width="9.0" height="9.0" class="go"/><rect x="104.4" y="43.1" width="5.0" height="5.0"/><rect x="114.7" y="59.5" width="5.0" height="5.0"/><rect x="104.4" y="76.0" width="5.0" height="5.0"/><rect x="114.7" y="92.4" width="5.0" height="5.0"/><rect x="108.1" y="110.2" width="5.0" height="5.0"/><rect x="122.2" y="121.5" width="5.0" height="5.0"/><rect x="129.7" y="104.1" width="5.0" height="5.0"/><rect x="130.6" y="76.0" width="5.0" height="5.0"/><rect x="129.7" y="47.8" width="5.0" height="5.0"/><rect x="126.0" y="24.3" width="5.0" height="5.0"/><rect x="115.6" y="13.5" width="5.0" height="5.0"/></svg>
@@ -260,7 +261,7 @@ footer p{max-width:90ch}
 
 <footer><div class="wrap">
   <p>Built on <a href="https://github.com/hammerill/libfpv">libfpv</a> by hammerill and bwcon, <a href="https://github.com/betaflight/betaflight">Betaflight</a> and <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> by Ethan Aldrich.</p>
-  <p>The banner is an AI-made illustration. The menu and HUD pictures are drawn by the mod's own code with sample data, not captured in the game.</p>
+  <p>The logo and banner are AI-made illustrations. The menu and HUD pictures are drawn by the mod's own code with sample data, not captured in the game.</p>
   <p>GPL-3.0-or-later. A community project, not affiliated with the makers of the game.</p>
 </div></footer>
 </body>

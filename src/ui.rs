@@ -56,7 +56,7 @@ pub trait Sink {
         false
     }
     /// A texture made earlier.
-    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32);
+    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32, alpha: f32);
 }
 
 impl Sink for Hook {
@@ -75,8 +75,8 @@ impl Sink for Hook {
     fn poly(&self, xy: &[[f32; 2]], c: u32) -> bool {
         Hook::poly(self, xy, c)
     }
-    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32) {
-        Hook::image(self, id, x, y, w, h)
+    fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32, alpha: f32) {
+        Hook::image(self, id, x, y, w, h, alpha)
     }
 }
 
@@ -162,7 +162,11 @@ impl<'a> Ui<'a> {
     }
 
     pub fn image(&self, id: i32, x: f32, y: f32, w: f32, hh: f32) {
-        self.sink.image(id, x / self.a, y, w / self.a, hh);
+        self.image_a(id, x, y, w, hh, 1.0);
+    }
+
+    pub fn image_a(&self, id: i32, x: f32, y: f32, w: f32, hh: f32, alpha: f32) {
+        self.sink.image(id, x / self.a, y, w / self.a, hh, alpha);
     }
 
     /// A filled polygon, nothing on an old ViceHook.
@@ -331,7 +335,7 @@ impl Sink for Recorder {
     fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, _font: i32) {
         self.text(s, x, y, size, c, align);
     }
-    fn image(&self, _id: i32, x: f32, y: f32, w: f32, h: f32) {
+    fn image(&self, _id: i32, x: f32, y: f32, w: f32, h: f32, _alpha: f32) {
         self.rects.borrow_mut().push((x, y, w, h));
     }
 }

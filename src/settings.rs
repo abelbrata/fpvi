@@ -23,6 +23,8 @@ pub static BLAST: AtomicI32 = AtomicI32::new(1);
 pub static ARENA: AtomicI32 = AtomicI32::new(0);
 /// Index into `race::GATES`.
 pub static GATES: AtomicI32 = AtomicI32::new(0);
+/// Index into `analog::LEVELS`.
+pub static ANALOG: AtomicI32 = AtomicI32::new(0);
 pub static LAPS: AtomicI32 = AtomicI32::new(2);
 /// FPV camera angle in degrees, below 0 for the drone's own.
 static ANGLE: AtomicI32 = AtomicI32::new(-1);
@@ -52,6 +54,7 @@ pub fn init(cfg: &Config) {
     BLAST.store(cfg.blast as i32, Relaxed);
     ARENA.store(cfg.arena as i32, Relaxed);
     GATES.store(cfg.gates as i32, Relaxed);
+    ANALOG.store(cfg.analog as i32, Relaxed);
     ANGLE.store(cfg.angle.unwrap_or(-1), Relaxed);
     UPDATE.store(cfg.update as i32, Relaxed);
     LAPS.store(cfg.laps as i32, Relaxed);

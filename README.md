@@ -1,7 +1,7 @@
 <p align="center"><b>English</b> · <a href="README.id.md">Bahasa Indonesia</a></p>
 
 <p align="center">
-  <img src="docs/media/banner.webp" alt="FPVI" width="100%">
+  <img src="docs/media/fpvi-banner.webp" alt="FPVI" width="100%">
 </p>
 
 <p align="center">
@@ -191,8 +191,8 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 | **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
 | **RACE** | Start or quit, Arena, Laps, Gates, with a map of the course and your best lap |
 | **KAMIKAZE** | Kamikaze mode, Blast size, Mark a target, Another target |
-| **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
-| **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, and a row with your version to check or install |
+| **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: grain, scan lines and interference in the FPV view), Hide game HUD, Motor sound, Volume |
+| **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, and a row with your version to check or install |
 
 **The big button** starts what the tab is about: START FLYING, START RACE or START KAMIKAZE. In the air it says LAND. **Space** presses it.
 
@@ -225,8 +225,10 @@ your drone in front of the first one. Arm and fly through the first gate: that s
 
 **Gates** chooses how they look:
 
-- **Game** (default): the game's own glowing race gates. They stand in the world and hold perfectly still. They need game build 1.0.2.1; on others FPVI draws the square ones.
-- **Square**: FPVI's yellow frames, the one after in teal. You see them through trees and buildings, but they are drawn over the finished picture, so they shake a little against it, and clearly so with frame generation (DLSS) on.
+- **Game** (default): the game's own glowing race gates. They stand in the world and hold perfectly still. They need game build 1.0.2.1; on others FPVI draws the square one.
+- **Square, Ring, Hexagon, Diamond, Arch**: yellow frames drawn by FPVI, the one after in teal. The menu shows the shape you pick, and only the opening you see counts. You see them through trees and buildings, but they are drawn over the finished picture, so they shake a little against it, and clearly so with frame generation (DLSS) on.
+
+<p align="center"><img src="docs/media/ui-gates.webp" alt="The gate shape shown in the RACE tab" width="80%"></p>
 
 | Arena | Kind | |
 |---|---|---|
@@ -331,7 +333,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 106 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 110 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons

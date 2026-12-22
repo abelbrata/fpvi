@@ -387,7 +387,7 @@ impl Game {
         }
         s.looked = Some(Instant::now());
         let all: Vec<(Entity, [f32; 3])> =
-            h.vehicles().into_iter().filter(|e| e.valid() && *e != f.vehicle && !nat::is_dead(h, *e)).map(|e| (e, nat::entity_coords(h, e))).collect();
+            h.vehicles().into_iter().filter(|e| e.valid() && *e != f.vehicle && *e != f.body.entity && !nat::is_dead(h, *e)).map(|e| (e, nat::entity_coords(h, e))).collect();
         // Never next to the player.
         let far: Vec<f32> = all.iter().map(|(_, p)| if spawn::distance(*p, f.home) < 25.0 { f32::MAX } else { spawn::distance(*p, drone) }).collect();
         s.target = strike::choose(&far, s.turn).map(|i| all[i]);
@@ -442,6 +442,7 @@ impl Game {
             }
             None => want,
         };
+        f.body.hide(h);
         f.boom = Some(Boom { since: Instant::now(), cam, at, hit });
         HOLD.store(true, Ordering::Release);
     }

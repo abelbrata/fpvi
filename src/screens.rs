@@ -230,10 +230,19 @@ fn slider(ui: &Ui, right: f32, y: f32, v: i32, text: &str) {
 /// Dark text on an accent background.
 const DARK: u32 = 0x0b0f14ff;
 
+/// The logo as premultiplied BGRA (made by `tools/logo.py`).
+pub static LOGO: &[u8] = include_bytes!("logo.bgra");
+pub const LOGO_W: usize = 640;
+pub const LOGO_H: usize = LOGO.len() / 4 / LOGO_W;
+
 /// The menu's drone picture: a texture of it, or None when this ViceHook cannot show one.
 #[derive(Default)]
 pub struct DroneView {
     pub texture: Option<i32>,
+    /// The FPVI logo, `LOGO_W` x `LOGO_H`. None: the name in letters.
+    pub logo: Option<i32>,
+    /// Shows the analog goggles over the drone, while they are being chosen.
+    pub analog: Option<crate::analog::Art>,
     /// The best lap in the arena the menu shows.
     pub best: Option<f64>,
 }
@@ -243,6 +252,17 @@ fn draw_arena_panel(ui: &Ui, ar: Area, menu: &Menu, best: Option<f64>) {
     let ip = 0.018;
     let inner = ar.w - 2.0 * ip;
     let a = crate::race::arena(menu.value(crate::menu::Id::Arena));
+
+    if menu.current().id == crate::menu::Id::Gates {
+        // The gate instead of the course while its shape is chosen.
+        let shape = menu.value(crate::menu::Id::Gates).clamp(0, crate::race::GATES.len() as i32 - 1);
+        let (look, color, who) = if shape == 0 { (2, 0xff5fb8ff, "The game's own ring, stands in the world") } else { (shape, 0xffd23fff, "Drawn by FPVI") };
+        let (cx, cy, k) = (ar.x + ar.w / 2.0, ar.y + ar.h * 0.52, ar.h * 0.21);
+        gate_art(ui, look, 0.09, color, true, &|[x, y]| Some([cx + x * k, cy - y * k]));
+        ui.title(crate::race::GATES[shape as usize], ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner);
+        ui.fit(who, cx, ar.bottom() - 0.034, 0.0165, ui::DIM, 1, inner);
+        return;
+    }
     ui.title(a.name, ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner * 0.72);
     ui.fit(a.kind, ar.right() - ip, ar.y + 0.020, 0.013, ui::ACCENT, 2, inner * 0.26);
 
@@ -305,6 +325,10 @@ fn draw_drone_panel(ui: &Ui, ar: Area, menu: &Menu, view: &DroneView, radio: Opt
     match view.texture {
         Some(t) => ui.image(t, ix, iy, w, h),
         None => ui.fit("The preview needs ViceHook 0.15 or newer", ar.x + ar.w / 2.0, iy + h / 2.0, 0.017, ui::DIM, 1, inner),
+    }
+    if let Some(art) = &view.analog {
+        let area = Area { x: ar.x + ip, y: iy, w: inner, h };
+        crate::analog::draw(ui, area, art, crate::analog::now(), menu.value(crate::menu::Id::Analog));
     }
     // The sticks that move it, in the lower corners.
     let g = (ar.w * 0.115).clamp(0.05, 0.078);
@@ -431,7 +455,14 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     let lx = ar.x + pad;
 
     // Header: the name, and whether the drone flies.
-    ui.title("FPVI", lx, ar.y + 0.020, 0.044, ui::TEXT, 0, inner * 0.3);
+    match drone.logo {
+        Some(t) => {
+            let w = 0.340f32.min(inner * 0.6);
+            let h = w * LOGO_H as f32 / LOGO_W as f32;
+            ui.image(t, lx - 0.006, ar.y + 0.045 - h / 2.0, w, h);
+        }
+        None => ui.title("FPVI", lx, ar.y + 0.020, 0.044, ui::TEXT, 0, inner * 0.3),
+    }
     let (state, sc) = if flying { ("PAUSED", ui::WARN) } else { ("ON FOOT", ui::DIM) };
     let sw = ui::text_w(state, 0.015) + 0.044;
     let sx = ar.right() - pad - sw;
@@ -570,53 +601,88 @@ fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, co
     ui.fit(label, cx - dx * 0.03, cy - dy * 0.03 - 0.009, 0.018, color, 1, 0.2);
 }
 
-/// A square race gate: a frame on two legs, heavier at the corners, with arrows on top that point the way.
+/// Where the drone is, for the outside cameras.
+pub fn draw_spotter(ui: &Ui, c: &fpv::Camera, pos: [f32; 3], metres: f32) {
+    draw_pointer(ui, c, c.fov_y_degrees, pos, &format!("DRONE {metres:.0} m"), ui::ACCENT, true);
+}
+
+/// Race gate `shape`: a frame on legs, marked in white, with arrows on top that point the way.
 fn draw_gate(ui: &Ui, c: &fpv::Camera, fov: f32, g: &crate::race::Gate, color: u32, next: bool) {
-    let r = g.radius;
-    let w = (r * 0.08).max(0.12);
-    let on = |(x, y): (f32, f32)| {
-        let ([x, y], _) = project(c, fov, ui.a, g.at(x, y))?;
+    let shape = crate::settings::GATES.load(std::sync::atomic::Ordering::Relaxed);
+    let w = (0.12 / g.radius).max(0.08);
+    gate_art(ui, shape, w, color, next, &|[x, y]| {
+        let ([x, y], _) = project(c, fov, ui.a, g.at(x * g.radius, y * g.radius))?;
         ((-0.5..ui.a + 0.5).contains(&x) && (-0.5..1.5).contains(&y)).then_some([x, y])
-    };
-    // Bars in short pieces, so one that leaves the screen only loses its end.
-    let bar = |x0: f32, y0: f32, x1: f32, y1: f32, color: u32| {
-        const N: usize = 6;
-        let across = x1 - x0 > y1 - y0;
-        for i in 0..N {
-            let (a, b) = (i as f32 / N as f32, (i + 1) as f32 / N as f32);
-            let q = if across {
-                let (a, b) = (x0 + (x1 - x0) * a, x0 + (x1 - x0) * b);
-                [(a, y0), (b, y0), (b, y1), (a, y1)]
-            } else {
-                let (a, b) = (y0 + (y1 - y0) * a, y0 + (y1 - y0) * b);
-                [(x0, a), (x1, a), (x1, b), (x0, b)]
-            };
-            if let [Some(p), Some(q), Some(s), Some(t)] = q.map(on) {
+    });
+}
+
+/// The drawing of a gate of radius 1 and bars of `w`; `on` puts its points on the screen.
+fn gate_art(ui: &Ui, shape: i32, w: f32, color: u32, next: bool, on: &dyn Fn([f32; 2]) -> Option<[f32; 2]>) {
+    // In short pieces, so a bar that leaves the screen only loses its end.
+    let bar = |a: [f32; 2], b: [f32; 2], a2: [f32; 2], b2: [f32; 2], color: u32| {
+        let n = ((b[0] - a[0]).hypot(b[1] - a[1]) / 0.34).ceil().max(1.0) as usize;
+        let mix = |p: [f32; 2], q: [f32; 2], k: f32| [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+        for i in 0..n {
+            let (k, l) = (i as f32 / n as f32, (i + 1) as f32 / n as f32);
+            if let [Some(p), Some(q), Some(s), Some(t)] = [mix(a, b, k), mix(a, b, l), mix(a2, b2, l), mix(a2, b2, k)].map(on) {
                 ui.poly(&[p, q, s, t], color);
             }
         }
     };
-    bar(-r, r - w, r, r, color);
-    bar(-r, -r, r, -r + w, color);
-    bar(-r, -r + w, -r + w, r - w, color);
-    bar(r - w, -r + w, r, r - w, color);
+    let p = crate::race::outline(shape);
+    let n = p.len();
+    let edge = |i: usize| (p[i % n], p[(i + 1) % n]);
+    // Moved in by `d`, square to the two sides that meet there.
+    let inset = |i: usize, d: f32| {
+        let normal = |(a, b): ([f32; 2], [f32; 2])| {
+            let (x, y) = (b[0] - a[0], b[1] - a[1]);
+            let l = x.hypot(y);
+            [-y / l, x / l]
+        };
+        let (u, v) = (normal(edge(i + n - 1)), normal(edge(i)));
+        let k = d / (1.0 + u[0] * v[0] + u[1] * v[1]);
+        let q = p[i % n];
+        [q[0] + (u[0] + v[0]) * k, q[1] + (u[1] + v[1]) * k]
+    };
+    for i in 0..n {
+        bar(p[i], p[(i + 1) % n], inset(i, w), inset(i + 1, w), color);
+    }
     if !next {
         return;
     }
-    let legs = ui::alpha(color, 0x90);
-    bar(-r, -r * 1.55, -r + w, -r, legs);
-    bar(r - w, -r * 1.55, r, -r, legs);
-    let l = r * 0.42;
-    for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        let (x, y) = (sx * (r + w), sy * (r + w));
-        bar(x.min(x - sx * l), y.min(y - sy * w), x.max(x - sx * l), y.max(y - sy * w), ui::TEXT);
-        bar(x.min(x - sx * w), y.min(y - sy * l), x.max(x - sx * w), y.max(y - sy * l), ui::TEXT);
+    // White tape outside: around sharp corners, or at even steps along a curve.
+    for i in 0..n {
+        let (a, b) = edge(i);
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let (c, d) = (inset(i, -w), inset(i + 1, -w));
+        let mix = |p: [f32; 2], q: [f32; 2], k: f32| [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+        if l < 0.5 {
+            if i % 4 == 1 {
+                bar(a, b, c, d, ui::TEXT);
+            }
+        } else {
+            let k = 0.36 / l;
+            bar(a, mix(a, b, k), c, mix(c, d, k), ui::TEXT);
+            bar(mix(a, b, 1.0 - k), b, mix(c, d, 1.0 - k), d, ui::TEXT);
+        }
+    }
+    // Where the legs stand: x, and where they start.
+    let legs: &[(f32, f32)] = match shape {
+        2 => &[(-0.55, -0.95), (0.55, -0.95)],
+        3 => &[(-0.575, -1.0), (0.575, -1.0)],
+        4 => &[(0.0, -1.35)],
+        _ => &[(-1.0 + w / 2.0, -1.0), (1.0 - w / 2.0, -1.0)],
+    };
+    for &(x, y) in legs {
+        let h = w / 2.0;
+        bar([x - h, y], [x - h, -1.6], [x + h, y], [x + h, -1.6], ui::alpha(color, 0x90));
     }
     // Two chevrons above the frame.
+    let top = p.iter().map(|q| q[1]).fold(0.0, f32::max);
     for n in 0..2 {
-        let (b, h) = (r * (1.20 + 0.22 * n as f32), r * 0.20);
+        let (b, h) = (top + 0.20 + 0.22 * n as f32, 0.20);
         for s in [-1.0, 1.0] {
-            if let [Some(p), Some(q), Some(t), Some(u)] = [(s * h * 1.6, b), (0.0, b + h), (0.0, b + h * 0.45), (s * h * 1.6, b - h * 0.55)].map(on) {
+            if let [Some(p), Some(q), Some(t), Some(u)] = [[s * h * 1.6, b], [0.0, b + h], [0.0, b + h * 0.45], [s * h * 1.6, b - h * 0.55]].map(on) {
                 ui.poly(&[p, q, t, u], color);
             }
         }
@@ -967,7 +1033,7 @@ mod tests {
                                 // every row selected in turn: the hint and the "< value >" brackets change
                                 let rec = Recorder::new();
                                 let ui = Ui::with(&rec, a);
-                                draw_menu(&ui, &m, flying, with_radio.then_some(&live), &DroneView { texture: with_radio.then_some(1), best: with_radio.then_some(83.45) });
+                                draw_menu(&ui, &m, flying, with_radio.then_some(&live), &DroneView { texture: with_radio.then_some(1), logo: with_radio.then_some(2), analog: with_radio.then_some([Some(1); 5]), best: with_radio.then_some(83.45) });
                                 let width = MENU_W.min(a - 0.04);
                                 let card = Area { x: (a - width) / 2.0, y: MENU_TOP, w: width, h: MENU_H };
                                 let at = format!("aspect {a}, tab {}, row {}, {buttons} buttons, radio {with_radio}", m.tab, m.sel);

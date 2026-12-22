@@ -32,7 +32,9 @@ and the two UI contexts), and how the game's own race gates are shown (`src/mark
 
 Their own credits (NoclipFPV, Printathan, schuberty, DeraFPV and others) are in the `THIRD_PARTY.md` of the Vice City FPV project.
 
+The drone seen in the chase and line of sight views is the game's own race drone. How to place it (`src/body.rs`) also comes from Vice City FPV.
+
 ## Images
 
 The `docs/media/ui-*.webp` pictures are drawn by the mod's own UI code (`examples/uishot.rs`).
-The banner in `docs/media/banner.webp` was made with AI tools for this project.
+The logo and the banner (`images/`, and the copies of them in `docs/media` and `src/logo.bgra`) were made with AI tools for this project.

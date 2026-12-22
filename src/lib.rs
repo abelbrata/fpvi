@@ -3,6 +3,8 @@
 //!
 //! Layout: `hook`/`natives` talk to ViceHook and the game, `fpv` is the libfpv binding, `rc` reads
 //! the radio, `input` runs the radio thread and key handler, `game` is the flight itself.
+pub mod analog;
+mod body;
 pub mod arming;
 pub mod audio;
 pub mod calib;

@@ -43,7 +43,7 @@ unsafe extern "C" fn script_main() {
         crate::update::start(module_path(m as HMODULE), cfg.update as i32);
     }
     let spawn = cfg.spawn;
-    let game = GAME.get_or_init(|| Game { cfg, mod_dir, wizard: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), menu_radio: std::sync::Mutex::new(Default::default()), spawn: std::sync::Mutex::new(spawn), pending: Default::default(), preview: Default::default(), switched: Default::default(), angled: Default::default(), mouse: Default::default(), still: Default::default(), course: Default::default(), strike: Default::default() });
+    let game = GAME.get_or_init(|| Game { cfg, mod_dir, wizard: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), menu_radio: std::sync::Mutex::new(Default::default()), spawn: std::sync::Mutex::new(spawn), pending: Default::default(), preview: Default::default(), switched: Default::default(), logo: Default::default(), analog: Default::default(), angled: Default::default(), mouse: Default::default(), still: Default::default(), course: Default::default(), strike: Default::default() });
     loop {
         let ok = catch_unwind(AssertUnwindSafe(|| game.tick(h)));
         if ok.is_err() {

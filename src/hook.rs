@@ -58,7 +58,13 @@ pub struct Hook {
     world_all: Option<unsafe extern "C" fn(i32, *mut Entity, i32) -> i32>,
     game_image: Option<unsafe extern "C" fn(*mut usize) -> *const u8>,
     mem_read: Option<unsafe extern "C" fn(*const u8, *mut u8, usize) -> i32>,
+    spawn_vehicle: Option<unsafe extern "C" fn(u64, Vec4, f32, *mut Entity) -> i32>,
 }
+
+/// ViceHook's Vector3, by value.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Vec4(pub [f32; 4]);
 
 static HOOK: OnceLock<Hook> = OnceLock::new();
 
@@ -125,6 +131,7 @@ pub fn load() -> Result<&'static Hook, String> {
         world_all: opt!(lib, "worldGetAll"),
         game_image: opt!(lib, "getGameImage"),
         mem_read: opt!(lib, "memRead"),
+        spawn_vehicle: opt!(lib, "spawnVehicle"),
     };
     Ok(HOOK.get_or_init(|| hook))
 }
@@ -199,9 +206,9 @@ impl Hook {
         }
     }
 
-    pub fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32) {
+    pub fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32, alpha: f32) {
         if let Some(f) = self.draw_image {
-            unsafe { f(id, x, y, w, h, 1.0) }
+            unsafe { f(id, x, y, w, h, alpha) }
         }
     }
 
@@ -243,6 +250,13 @@ impl Hook {
         let n = unsafe { f(1, v.as_mut_ptr(), v.len() as i32) }.max(0) as usize;
         v.truncate(n);
         v
+    }
+
+    /// A new vehicle of the loaded model `key`. Script fiber only; waits for the game, up to a few frames.
+    pub fn spawn_vehicle(&self, key: u64, p: [f32; 3]) -> Option<Entity> {
+        let mut e = Entity::default();
+        let ok = unsafe { self.spawn_vehicle?(key, Vec4([p[0], p[1], p[2], 0.0]), 0.0, &mut e) };
+        (ok != 0 && e.valid()).then_some(e)
     }
 
     /// Start and size of the game's image.

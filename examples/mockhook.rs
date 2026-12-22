@@ -23,7 +23,14 @@ static SCRIPT_CAM: AtomicBool = AtomicBool::new(false);
 static CAMS: AtomicI32 = AtomicI32::new(0);
 static BOOMS: AtomicU32 = AtomicU32::new(0);
 static BLOCKED: AtomicU32 = AtomicU32::new(0);
+/// The drone body: how many there are, is it drawn, where.
+static BODIES: AtomicI32 = AtomicI32::new(0);
+static BODY_SHOWN: AtomicBool = AtomicBool::new(false);
+static BODY_AT: Mutex<[f32; 3]> = Mutex::new([0.0; 3]);
 static FRAMES: AtomicU32 = AtomicU32::new(0);
+
+#[repr(C)]
+pub struct Vec4([f32; 4]);
 
 fn say(s: String) {
     LOG.lock().unwrap().push(s);
@@ -68,6 +75,11 @@ fn native(id: u64, a: &[u64]) -> [u64; 4] {
         0x6C660BB25792A0F9 => if a[0] == 1 { let mut p = *ME.lock().unwrap(); p[2] = 1.0 + ground(p[0], p[1]).unwrap_or(5.0); out(p) } else { out(car(a[0] - 100)) },
         0x18AFB44582A4E077 => [0; 4],
         0xD1F0E9882BD42914 => [1, 0, 0, 0],
+        0xF848F103C6D37271 | 0x622A2E49ED7C4747 => [1, 0, 0, 0],
+        0x53E25C7ADC65CCAE if a[0] == 500 => { *BODY_AT.lock().unwrap() = v3(&a[2..]); [0; 4] }
+        0x37B27ED0E86B4B03 if a[0] == 500 => { BODY_SHOWN.store(a[2] != 0, SeqCst); [0; 4] }
+        0x42E65B68B32C7387 => { if unsafe { *(a[0] as *const u64) } == 500 { BODIES.fetch_sub(1, SeqCst); } [0; 4] }
+        0x294E68AB82610485 if a[0] == 500 => [0; 4],
         0x294E68AB82610485 => { FROZEN.store(a[2] != 0, SeqCst); [0; 4] }
         0x15B993B9A8320786 => { CAMS.fetch_add(1, SeqCst); [7, 0, 0, 0] }
         0x2802AEBAB1981F49 => { CAMS.fetch_sub(1, SeqCst); [0; 4] }
@@ -157,13 +169,24 @@ static mut RESULT: [u64; 16] = [0; 16];
     5
 }
 
+#[unsafe(no_mangle)] pub unsafe extern "C" fn spawnVehicle(_key: u64, p: Vec4, _heading: f32, out: *mut [u64; 2]) -> i32 {
+    *BODY_AT.lock().unwrap() = [p.0[0], p.0[1], p.0[2]];
+    BODIES.fetch_add(1, SeqCst);
+    BODY_SHOWN.store(true, SeqCst);
+    unsafe { *out = [500, 1] };
+    1
+}
+
 // ---- for mockgame ----
 
 #[unsafe(no_mangle)] pub extern "C" fn mock_key(vk: i32, scan: i32, alt: i32, up: i32) { KEYS.lock().unwrap().push([vk, scan, alt, up]); }
-/// Camera (6), then: frozen, script camera on, cameras alive, explosions, frames.
+/// Camera (6), then: frozen, script camera on, cameras alive, explosions, frames,
+/// drone bodies, body drawn, body to camera in metres.
 #[unsafe(no_mangle)] pub unsafe extern "C" fn mock_state(out: *mut f32) {
     let c = *CAM.lock().unwrap();
-    let rest = [FROZEN.load(SeqCst) as i32 as f32, SCRIPT_CAM.load(SeqCst) as i32 as f32, CAMS.load(SeqCst) as f32, BOOMS.load(SeqCst) as f32, FRAMES.load(SeqCst) as f32];
+    let b = *BODY_AT.lock().unwrap();
+    let away = ((b[0] - c[0]).powi(2) + (b[1] - c[1]).powi(2) + (b[2] - c[2]).powi(2)).sqrt();
+    let rest = [FROZEN.load(SeqCst) as i32 as f32, SCRIPT_CAM.load(SeqCst) as i32 as f32, CAMS.load(SeqCst) as f32, BOOMS.load(SeqCst) as f32, FRAMES.load(SeqCst) as f32, BODIES.load(SeqCst) as f32, BODY_SHOWN.load(SeqCst) as i32 as f32, away];
     for (i, v) in c.iter().chain(&rest).enumerate() { unsafe { *out.add(i) = *v } }
 }
 /// Texts of the last frame (0) or the events so far (1), one per line. Returns the length.

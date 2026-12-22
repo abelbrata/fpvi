@@ -27,8 +27,8 @@ macro_rules! get {
 }
 
 impl Mock {
-    fn st(&self) -> [f32; 11] {
-        let mut s = [0.0; 11];
+    fn st(&self) -> [f32; 14] {
+        let mut s = [0.0; 14];
         unsafe { (self.state)(s.as_mut_ptr()) };
         s
     }
@@ -220,7 +220,7 @@ fn main() {
     std::fs::create_dir_all(dir.join("FPVI")).unwrap();
     std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
     std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
-    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = eight\nrace.laps = 1\nupdate.mode = off\n").unwrap();
+    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = eight\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n").unwrap();
     let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
     std::fs::copy(hook, dir.join("ViceHook.dll")).unwrap();
     let h = load(&dir.join("ViceHook.dll"));
@@ -247,26 +247,31 @@ fn main() {
     m.tap(0x1B);
     m.tap(b'C');
     m.check("C changes the camera", m.sees("CHASE [C]"));
+    let seen = |s: [f32; 14]| s[11] == 1.0 && s[12] == 1.0 && s[13] < 60.0;
+    m.check("the chase camera has a drone to look at", m.until(3.0, || seen(m.st())));
     m.tap(b'C');
+    m.check("and so has line of sight", m.until(1.0, || m.sees("LOS") || m.sees("LINE OF SIGHT")) && seen(m.st()));
     m.tap(b'C');
+    m.check("in the FPV view it is hidden", m.until(1.0, || m.st()[11] == 1.0 && m.st()[12] == 0.0));
     m.tap(0x21);
     m.check("Page Up tilts the camera by one degree", m.sees("CAMERA ANGLE") && m.sees("26°"));
     (0..9).for_each(|_| { (m.key)(0x21, 0, 0, 0); m.wait(0.05); });
     (m.key)(0x21, 0, 0, 1);
-    m.check("and goes on while held", m.sees("35°"));
+    m.check("and goes on while held", m.until(1.0, || m.sees("35°")));
     m.tap(0x22);
-    m.check("Page Down tilts it back", m.sees("34°"));
+    m.check("Page Down tilts it back", m.until(1.0, || m.sees("34°")));
     for (vk, want) in [(0xBBu8, "35°"), (0x6B, "36°"), (0xBD, "35°"), (0x6D, "34°")] {
         (m.key)(0x11, 0, 0, 0);
         m.tap(vk);
         (m.key)(0x11, 0, 0, 1);
-        m.check(&format!("Ctrl and key {vk:#x}: {want}"), m.sees(want));
+        m.check(&format!("Ctrl and key {vk:#x}: {want}"), m.until(1.0, || m.sees(want)));
     }
     m.check("the new angle is saved", m.until(3.0, || !m.sees("CAMERA ANGLE") && std::fs::read_to_string(m.dir.join("FPVI/fpvi.ini")).is_ok_and(|t| t.contains("view.angle = 34"))));
     m.tap(b'M');
     m.check("the big button says LAND in the air", m.sees("LAND") && m.sees("SPACE"));
     m.tap(0x20);
     m.check("Space lands", m.until(1.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0));
+    m.check("no drone body is left behind", m.st()[11] == 0.0);
     m.wait(0.7);
     m.combo(b'D');
     m.check("on foot it says START FLYING", m.sees("START FLYING"));

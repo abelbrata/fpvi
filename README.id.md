@@ -1,7 +1,7 @@
 <p align="center"><a href="README.md">English</a> · <b>Bahasa Indonesia</b></p>
 
 <p align="center">
-  <img src="docs/media/banner.webp" alt="FPVI" width="100%">
+  <img src="docs/media/fpvi-banner.webp" alt="FPVI" width="100%">
 </p>
 
 <p align="center">
@@ -189,8 +189,8 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 | **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
 | **RACE** | Mulai atau berhenti, arena, jumlah putaran, jenis gerbang, peta lintasan, dan rekor Anda |
 | **KAMIKAZE** | Kamikaze mode, Blast, Mark a target, Another target |
-| **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
-| **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
+| **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: bintik, garis scanline, dan gangguan gambar di kamera FPV), Hide game HUD, Motor sound, Volume |
+| **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
 
 **Tombol besar** memulai isi tab yang terbuka: START FLYING, START RACE, atau START KAMIKAZE. Di udara tulisannya LAND. **Spasi** menekannya.
 
@@ -224,7 +224,9 @@ menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang p
 **Gates** menentukan bentuk gerbang:
 
 - **Game** (bawaan): gerbang balap menyala milik game. Berdiri di dunia game dan tidak bergerak sama sekali. Butuh game build 1.0.2.1; di build lain FPVI menggambar yang persegi.
-- **Square**: bingkai kuning buatan FPVI, gerbang sesudahnya teal. Terlihat menembus pohon dan gedung, tetapi digambar di atas gambar yang sudah jadi, jadi sedikit bergetar, dan jelas bergetar kalau frame generation (DLSS) aktif.
+- **Square, Ring, Hexagon, Diamond, Arch**: bingkai kuning buatan FPVI, gerbang sesudahnya teal. Menu menampilkan bentuk yang dipilih, dan hanya bukaan yang terlihat yang dihitung. Terlihat menembus pohon dan gedung, tetapi digambar di atas gambar yang sudah jadi, jadi sedikit bergetar, dan jelas bergetar kalau frame generation (DLSS) aktif.
+
+<p align="center"><img src="docs/media/ui-gates.webp" alt="The gate shape shown in the RACE tab" width="80%"></p>
 
 | Arena | Jenis | |
 |---|---|---|
@@ -329,7 +331,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 106 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 110 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio

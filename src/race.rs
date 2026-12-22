@@ -110,8 +110,29 @@ pub const ARENAS: [Arena; 9] = [
 pub const NAMES: [&str; 9] = [
     "Ocean Beach Slalom", "Little Cuba Climb", "Downtown Rooftops", "Kalaga Crossover", "Buckskin Arrowhead", "Runway Drag", "Dalton Trefoil", "Moreau Sawmill Maze", "Around me: figure eight",
 ];
-/// Who shows the gates.
-pub const GATES: [&str; 2] = ["Game", "Square"];
+/// What the gates look like: the game's own ring, or a shape FPVI draws.
+pub const GATES: [&str; 6] = ["Game", "Square", "Ring", "Hexagon", "Diamond", "Arch"];
+
+/// The corners of gate shape `shape` for a radius of 1, counterclockwise. The game's own counts as a square.
+pub fn outline(shape: i32) -> Vec<[f32; 2]> {
+    let round = |n: usize, r: f32| (0..n).map(|i| (i as f32 * std::f32::consts::TAU / n as f32).sin_cos()).map(|(s, c)| [c * r, s * r]).collect();
+    match shape {
+        2 => round(24, 1.1),
+        3 => round(6, 1.15),
+        4 => round(4, 1.35),
+        5 => (0..=12).map(|i| (i as f32 * std::f32::consts::PI / 12.0).sin_cos()).map(|(s, c)| [c, s]).chain([[-1.0, -1.0], [1.0, -1.0]]).collect(),
+        _ => vec![[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]],
+    }
+}
+
+/// Is (`x`, `y`) in the opening, with a tenth to spare?
+pub fn through(shape: i32, x: f32, y: f32) -> bool {
+    let p = outline(shape);
+    (0..p.len()).all(|i| {
+        let (a, b) = (p[i].map(|v| v * 1.1), p[(i + 1) % p.len()].map(|v| v * 1.1));
+        (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0.0
+    })
+}
 pub const LAPS: [u32; 5] = [1, 2, 3, 5, 10];
 pub const LAP_NAMES: [&str; 5] = ["1", "2", "3", "5", "10"];
 
@@ -308,7 +329,8 @@ impl Race {
         let hit = [0, 1, 2].map(|i| from[i] + step[i] * k);
         let off = sub(hit, g.pos);
         let (side, up) = g.axes();
-        if dot(off, side).abs().max(dot(off, up).abs()) > g.radius * 1.1 {
+        let shape = crate::settings::GATES.load(std::sync::atomic::Ordering::Relaxed);
+        if !through(shape, dot(off, side) / g.radius, dot(off, up) / g.radius) {
             return Event::None;
         }
         self.passed_at = t;
@@ -460,6 +482,17 @@ mod tests {
             r.update([0, 1, 2].map(|i| p[i] - g.dir[i]), 0.0);
             assert_eq!(r.update([0, 1, 2].map(|i| p[i] + g.dir[i]), 0.1), want);
         }
+    }
+
+    #[test]
+    fn every_gate_shape_counts_what_it_shows() {
+        for shape in 0..GATES.len() as i32 {
+            assert!(through(shape, 0.0, 0.0) && !through(shape, 1.6, 0.0) && !through(shape, 0.0, -1.6), "{shape}");
+            assert!(outline(shape).iter().all(|p| through(shape, p[0], p[1])), "{shape}");
+        }
+        // Past the slanted side of a diamond is a miss, in the corner of a square it is not.
+        assert!(through(1, 0.95, 0.95) && !through(4, 0.95, 0.95) && !through(2, 0.95, 0.95) && !through(5, 0.95, 0.95));
+        assert!(through(5, 0.95, -0.95));
     }
 
     #[test]

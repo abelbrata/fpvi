@@ -37,6 +37,18 @@ const ADD_EXPLOSION: u64 = 0x6256DACF8290A709;
 const GET_WATER_HEIGHT: u64 = 0xD77EC09603574DC0;
 const DOES_ENTITY_EXIST: u64 = 0xD1F0E9882BD42914;
 
+const IS_MODEL_VALID: u64 = 0xF848F103C6D37271;
+const REQUEST_MODEL: u64 = 0x9DB903CF05D701C5;
+const HAS_MODEL_LOADED: u64 = 0x622A2E49ED7C4747;
+const SET_MODEL_AS_NO_LONGER_NEEDED: u64 = 0xD742B065B5269106;
+const SET_ENTITY_COORDS_NO_OFFSET: u64 = 0x53E25C7ADC65CCAE;
+const SET_ENTITY_ROTATION: u64 = 0x0121BBE16337CEB2;
+const SET_ENTITY_VISIBLE: u64 = 0x37B27ED0E86B4B03;
+const SET_ENTITY_COLLISION: u64 = 0xF6BAC47309907DF6;
+const SET_ENTITY_AS_MISSION_ENTITY: u64 = 0xF7D1A79123E63D77;
+const DELETE_ENTITY: u64 = 0x42E65B68B32C7387;
+const SET_VEHICLE_ENGINE_ON: u64 = 0x3465D18749B305EB;
+
 /// The default scripted camera type (joaat of "DEFAULT_SCRIPTED_CAMERA").
 pub const DEFAULT_SCRIPTED_CAMERA: u32 = 0x019286A9;
 /// Shape test types: map, vehicles, ped capsules, ragdolls, objects. Foliage stays fly-through.
@@ -175,6 +187,46 @@ pub fn water_height(h: &Hook, p: [f32; 3]) -> Option<f32> {
 
 pub fn exists(h: &Hook, e: Entity) -> bool {
     h.call(DOES_ENTITY_EXIST, &[e.0, e.1])[0] as u32 & 0xff != 0
+}
+
+pub fn model_valid(h: &Hook, key: u64) -> bool {
+    h.call(IS_MODEL_VALID, &[key])[0] as u32 & 0xff != 0
+}
+
+pub fn request_model(h: &Hook, key: u64) {
+    h.call(REQUEST_MODEL, &[key, b(false)]);
+}
+
+pub fn model_loaded(h: &Hook, key: u64) -> bool {
+    h.call(HAS_MODEL_LOADED, &[key])[0] as u32 & 0xff != 0
+}
+
+pub fn release_model(h: &Hook, key: u64) {
+    h.call(SET_MODEL_AS_NO_LONGER_NEEDED, &[key]);
+}
+
+/// `rot` is pitch, roll and heading in radians.
+pub fn move_entity(h: &Hook, e: Entity, pos: [f32; 3], rot: [f32; 3]) {
+    let (p, r) = (v3(pos[0], pos[1], pos[2]), v3(rot[0], rot[1], rot[2]));
+    h.call(SET_ENTITY_COORDS_NO_OFFSET, &[e.0, e.1, p[0], p[1], b(false), b(false), b(false), f(0.0)]);
+    h.call(SET_ENTITY_ROTATION, &[e.0, e.1, r[0], r[1], i(2), b(false)]);
+}
+
+pub fn set_visible(h: &Hook, e: Entity, on: bool) {
+    h.call(SET_ENTITY_VISIBLE, &[e.0, e.1, b(on)]);
+}
+
+pub fn no_collision(h: &Hook, e: Entity) {
+    h.call(SET_ENTITY_COLLISION, &[e.0, e.1, b(false), b(false), b(false)]);
+}
+
+pub fn engine_off(h: &Hook, e: Entity) {
+    h.call(SET_VEHICLE_ENGINE_ON, &[e.0, e.1, b(false), b(true), b(true)]);
+}
+
+pub fn delete_entity(h: &Hook, mut e: Entity) {
+    h.call(SET_ENTITY_AS_MISSION_ENTITY, &[e.0, e.1, b(true), b(true)]);
+    h.call(DELETE_ENTITY, &[&mut e as *mut Entity as u64]);
 }
 
 #[repr(C, align(16))]

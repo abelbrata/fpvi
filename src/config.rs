@@ -57,6 +57,7 @@ view.angle     = auto         # FPV camera angle in degrees, 0-70 (auto = the dr
 view.fov       = 0            # vertical FOV in degrees for the FPV camera, 0 = libfpv's own
 view.hud_scale = 1.0
 view.sticks    = 1            # stick and switch display in flight
+view.analog    = off          # the look of analog goggles in the FPV camera: off, light or strong
 view.perf      = 0            # frame rate and collision cost, to see what makes it heavy
 
 # ---- drone -----
@@ -76,7 +77,7 @@ race.laps      = 3            # 1, 2, 3, 5 or 10
 strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large
 strike.targets = 1            # mark a vehicle to hit
-race.gates     = game         # game (the game's own, steady in the world) or square (drawn by FPVI)
+race.gates     = game         # game (the game's own ring, steady in the world), or drawn by FPVI: square, ring, hexagon, diamond, arch
 update.mode    = ask          # new versions on GitHub: off, ask (tells you) or auto (installs them)
 
 # ---- start point ----------------------------------------------------------------------------
@@ -122,6 +123,8 @@ pub struct Config {
     pub angle: Option<i32>,
     /// Index into `race::GATES`.
     pub gates: usize,
+    /// Index into `analog::LEVELS`.
+    pub analog: usize,
     pub hud_scale: f32,
     pub sticks: bool,
     pub stick_arm: bool,
@@ -173,6 +176,7 @@ impl Default for Config {
             fov: 0.0,
             angle: None,
             gates: 0,
+            analog: 0,
             hud_scale: 1.0,
             sticks: true,
             stick_arm: true,
@@ -283,6 +287,7 @@ impl Config {
             }
         };
         pick("race.arena", &mut c.arena, &crate::race::index_of);
+        pick("view.analog", &mut c.analog, &|v| crate::analog::LEVELS.iter().position(|g| g.eq_ignore_ascii_case(v)));
         pick("race.gates", &mut c.gates, &|v| crate::race::GATES.iter().position(|g| g.eq_ignore_ascii_case(v)));
         pick("update.mode", &mut c.update, &|v| crate::update::MODES.iter().position(|m| m.eq_ignore_ascii_case(v)));
         pick("race.laps", &mut c.laps, &|v| crate::race::LAP_NAMES.iter().position(|l| *l == v));
@@ -406,7 +411,7 @@ mod tests {
         assert_eq!((c.flight_mode, c.flight_air), (Some(1), Some(2))); // acro, air mode on
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);
-        assert_eq!((c.update, c.gates, c.angle), (1, 0, None));
+        assert_eq!((c.update, c.gates, c.analog, c.angle), (1, 0, 0, None));
         assert_eq!((c.arena, c.laps, c.blast, c.strike, c.targets), (d.arena, d.laps, d.blast, false, true));
         assert_eq!((c.key_flymenu, c.key_land, c.key_detonate), (d.key_flymenu, d.key_land, d.key_detonate));
     }

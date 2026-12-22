@@ -87,6 +87,8 @@ struct Flight {
     boom: Option<modes::Boom>,
     /// The speed one frame ago: an impact has taken most of it already.
     last_speed: f32,
+    /// What the outside cameras see.
+    body: crate::body::Body,
 }
 
 impl Flight {
@@ -124,6 +126,10 @@ pub struct Game {
     pub strike: Mutex<modes::Strike>,
     /// When the last launch or landing was asked for.
     pub switched: Mutex<Option<Instant>>,
+    /// ViceHook's texture of the logo, once asked for.
+    pub logo: Mutex<Option<Option<i32>>>,
+    /// The textures of the analog goggles, once they are on.
+    pub analog: Mutex<Option<crate::analog::Art>>,
     /// The camera angle was just changed: shown until then, and saved after.
     pub angled: Mutex<Option<Instant>>,
 }
@@ -186,6 +192,16 @@ unsafe extern "C" fn libfpv_log(_user: *mut c_void, level: i32, msg: *const c_ch
     const NAMES: [&str; 4] = ["debug", "info", "warn", "error"];
     let text = unsafe { CStr::from_ptr(msg) }.to_string_lossy();
     log::write(&format!("libfpv {}: {text}", NAMES[(level & 3) as usize]));
+}
+
+/// Forward, up and right of an attitude (x, y, z, w; the nose is +Y).
+fn axes(q: [f32; 4]) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    let [x, y, z, w] = q;
+    (
+        [2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)],
+        [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)],
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)],
+    )
 }
 
 /// The game's collision for libfpv: one synchronous line probe per ray.
@@ -427,6 +443,7 @@ impl Game {
             fps: 0.0,
             probes: 0,
             probe_ms: 0.0,
+            body: Default::default(),
             going: None,
             boom: None,
             last_speed: 0.0,
@@ -455,7 +472,8 @@ impl Game {
     /// Takes the drone, its camera and its sound away. The player is still held afterwards.
     /// The game's view comes back first, so nothing that fails later can leave a dead camera on screen.
     fn end_flight(&self, h: &Hook) -> Option<Flight> {
-        let f = FLIGHT.grab().take()?;
+        let mut f = FLIGHT.grab().take()?;
+        f.body.remove(h);
         FLYING.store(false, Ordering::Release);
         modes::HOLD.store(false, Ordering::Release);
         self.end_race(h);
@@ -520,6 +538,12 @@ impl Game {
         if let Some(p) = self.preview.grab().take() {
             p.textures.into_iter().flatten().for_each(|t| h.release_texture(t));
         }
+        if let Some(art) = self.analog.grab().take() {
+            art.into_iter().flatten().for_each(|t| h.release_texture(t));
+        }
+        if let Some(Some(t)) = self.logo.grab().take() {
+            h.release_texture(t);
+        }
         if let Some(api) = self.api() {
             unsafe { (api.fpv_global_terminate)() };
         }
@@ -550,6 +574,7 @@ impl Game {
     /// fall through the map.
     fn put_drone(&self, h: &Hook, f: &mut Flight, to: Point) {
         if spawn::distance(f.frame.position, to.pos) > spawn::FAR {
+            f.body.hide(h);
             f.going = Some((to, Stream::new()));
             modes::HOLD.store(true, Ordering::Release);
         } else {
@@ -891,6 +916,7 @@ impl Game {
             menu::Id::Camera => view,
             menu::Id::Angle => settings::angle(),
             menu::Id::Gates => settings::GATES.load(Ordering::Relaxed),
+            menu::Id::Analog => settings::ANALOG.load(Ordering::Relaxed),
             menu::Id::Start => start_saved,
             menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart => 0,
             menu::Id::Perf => settings::PERF.load(Ordering::Relaxed) as i32,
@@ -1089,7 +1115,7 @@ impl Game {
             m.set(menu::Id::Race, self.racing() as i32);
             m.set(menu::Id::Update, crate::update::state());
             let texture = if m.shows_drone() { self.draw_preview(h, m.shown_drone(), live.as_ref()) } else { None };
-            screens::draw_menu(&Ui::new(h), m, flying, live.as_ref(), &screens::DroneView { texture, best: (m.tab == menu::TAB_RACE).then(|| self.best_of(m.value(menu::Id::Arena))).flatten() });
+            screens::draw_menu(&Ui::new(h), m, flying, live.as_ref(), &screens::DroneView { texture, logo: self.logo(h), analog: (m.current().id == menu::Id::Analog).then(|| self.analog(h)), best: (m.tab == menu::TAB_RACE).then(|| self.best_of(m.value(menu::Id::Arena))).flatten() });
             if let Some([x, y]) = pointer.filter(|_| !ui::system_cursor()) {
                 Ui::new(h).pointer(x, y);
             }
@@ -1160,6 +1186,23 @@ impl Game {
         }
     }
 
+    fn analog(&self, h: &Hook) -> crate::analog::Art {
+        use crate::analog::{self, GRAINS};
+        *self.analog.grab().get_or_insert_with(|| {
+            std::array::from_fn(|i| match i {
+                GRAINS => h.texture(None, &analog::lines(), 4, analog::LINES_H),
+                _ => h.texture(None, &analog::grain(i as u32), analog::W, analog::H),
+            })
+        })
+    }
+
+    fn logo(&self, h: &Hook) -> Option<i32> {
+        *self.logo.grab().get_or_insert_with(|| {
+            let px: Vec<u32> = screens::LOGO.chunks_exact(4).map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]])).collect();
+            h.texture(None, &px, screens::LOGO_W, screens::LOGO_H)
+        })
+    }
+
     /// The menu's drone, moved by the live sticks. None when this ViceHook cannot show pictures.
     fn draw_preview(&self, h: &Hook, drone: i32, radio: Option<&screens::RadioLive>) -> Option<i32> {
         let mut g = self.preview.grab();
@@ -1211,6 +1254,7 @@ impl Game {
             }
             menu::Id::Angle => settings::set_angle(v),
             menu::Id::Gates => settings::GATES.store(v, Relaxed),
+            menu::Id::Analog => settings::ANALOG.store(v, Relaxed),
             menu::Id::Volume => {
                 settings::set_volume(v as f32 / 10.0);
                 if let Some(api) = self.api() {
@@ -1270,8 +1314,9 @@ impl Game {
             ("strike.enabled".to_string(), onoff(settings::STRIKE.load(Relaxed))),
             ("strike.blast".to_string(), crate::strike::BLASTS[settings::BLAST.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
             ("strike.targets".to_string(), onoff(settings::TARGETS.load(Relaxed))),
+            ("view.analog".to_string(), crate::analog::LEVELS[settings::ANALOG.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
             ("view.angle".to_string(), settings::angle_text()),
-            ("race.gates".to_string(), crate::race::GATES[settings::GATES.load(Relaxed).clamp(0, 1) as usize].to_lowercase()),
+            ("race.gates".to_string(), crate::race::GATES[settings::GATES.load(Relaxed).clamp(0, crate::race::GATES.len() as i32 - 1) as usize].to_lowercase()),
             ("update.mode".to_string(), crate::update::MODES[settings::UPDATE.load(Relaxed).clamp(0, 2) as usize].to_string()),
             ("view.sticks".to_string(), onoff(settings::STICKS.load(Relaxed))),
             ("audio.enabled".to_string(), onoff(settings::AUDIO.load(Relaxed))),
@@ -1440,6 +1485,8 @@ impl Game {
         };
         cam.fov_y_degrees = cam.fov_y_degrees.min(MAX_FOV);
         self.apply_camera(h, f.cam, &cam);
+        let (nose, up, right) = axes(f.frame.rotation);
+        f.body.update(h, f.view != View::Fpv, f.frame.position, basis_to_euler(nose, up, right));
         if !f.cam_shown {
             nat::camera_active(h, f.cam, true);
             nat::render_script_cams(h, true);
@@ -1447,9 +1494,23 @@ impl Game {
         }
         let paused = self.still.grab().paused;
         if !paused {
+            // Under the HUD, so the numbers stay readable.
+            let level = settings::ANALOG.load(Ordering::Relaxed);
+            if level > 0 && f.view == View::Fpv {
+                let ui = Ui::new(h);
+                let all = crate::ui::Area { x: 0.0, y: 0.0, w: ui.a, h: 1.0 };
+                crate::analog::draw(&ui, all, &self.analog(h), crate::analog::now(), level);
+            }
             self.race_tick(h, &f.frame, &cam);
             if self.strike_tick(h, f, &cam, actions & ACT_BOOM != 0) {
                 return;
+            }
+        }
+        if !paused && f.view != View::Fpv && (f.body.failed || settings::HUD.load(Ordering::Relaxed)) {
+            // Small from afar: say where it is. Always when there is no model to look at.
+            let d = spawn::distance(f.frame.position, cam.position);
+            if d > 12.0 || f.body.failed {
+                screens::draw_spotter(&Ui::new(h), &cam, f.frame.position, d);
             }
         }
         if self.angled.grab().is_some() {
@@ -1498,6 +1559,12 @@ mod tests {
 
     #[test]
     fn level_camera_looking_north() {
+        // An attitude as libfpv gives it: 90 degrees to the left, then no turn at all.
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let (f, u, r) = axes([0.0, 0.0, h, h]);
+        let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5);
+        assert!(near(f, [-1.0, 0.0, 0.0]) && near(u, [0.0, 0.0, 1.0]) && near(r, [0.0, 1.0, 0.0]));
+        assert_eq!(axes([0.0, 0.0, 0.0, 1.0]), ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]));
         let e = basis_to_euler([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
         assert!(close(e, [0.0, 0.0, 0.0]));
     }
