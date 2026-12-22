@@ -16,7 +16,7 @@
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
 </p>
 
-<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Situs web</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Unduh</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a></p>
+<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Situs web</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Unduh</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a> · <a href="https://ko-fi.com/abelbrata"><b>Traktir kopi</b></a></p>
 
 ---
 
@@ -38,6 +38,7 @@
 - [Masalah umum](#masalah-umum)
 - [Keterbatasan](#keterbatasan)
 - [Build dari source](#build-dari-source)
+- [Dukungan](#dukungan)
 - [Kredit dan lisensi](#kredit-dan-lisensi)
 
 ## Tampilan
@@ -324,6 +325,10 @@ git clone --recurse-submodules https://github.com/abelbrata/fpvi.git
 Dua jebakan di Windows: pakai **Git Windows** (bukan Git MSYS2) saat configure agar patch terpasang lengkap
 (`core.autocrlf=false` di submodule `SimITL` dan `betaflight`), dan set `TMP`, `TEMP`, `TMPDIR` ke path berformat Windows saat link.
 `tools\abi_check.c` mencetak ukuran struct libfpv dan harus cocok dengan test di `src\fpv.rs`.
+
+## Dukungan
+
+FPVI gratis. Kalau Anda menikmatinya, Anda bisa [mentraktir saya kopi di Ko-fi](https://ko-fi.com/abelbrata).
 
 ## Kredit dan lisensi
 

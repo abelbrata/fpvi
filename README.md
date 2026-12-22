@@ -9,7 +9,7 @@
   Written in Rust, loaded through ViceHook.
 </p>
 
-<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Website</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a></p>
+<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Website</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a> · <a href="https://ko-fi.com/abelbrata"><b>Buy me a coffee</b></a></p>
 
 <p align="center">
   <img alt="version" src="https://img.shields.io/badge/version-1.2.0-2ee6c8">
@@ -38,6 +38,7 @@
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
 - [Building from source](#building-from-source)
+- [Support](#support)
 - [Credits and license](#credits-and-license)
 
 ## Preview
@@ -324,6 +325,10 @@ git clone --recurse-submodules https://github.com/abelbrata/fpvi.git
 Two traps on Windows: use **Windows Git** (not MSYS2 Git) when configuring so the patches apply completely
 (`core.autocrlf=false` in the `SimITL` and `betaflight` submodules), and set `TMP`, `TEMP` and `TMPDIR` to Windows-style paths when linking.
 `tools\abi_check.c` prints libfpv's struct sizes, which must match the tests in `src\fpv.rs`.
+
+## Support
+
+FPVI is free. If you enjoy flying it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/abelbrata).
 
 ## Credits and license
 
