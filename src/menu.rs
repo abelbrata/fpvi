@@ -11,6 +11,10 @@ pub enum Id {
     Mode,
     Air,
     Camera,
+    /// How far the FPV camera points up, in degrees.
+    Angle,
+    /// Who shows the race gates.
+    Gates,
     Start,
     SaveHere,
     Waypoint,
@@ -90,11 +94,12 @@ impl Item {
             Id::Start => &["In front of me", "Saved point"],
             Id::Arena => &crate::race::NAMES,
             Id::Laps => &crate::race::LAP_NAMES,
+            Id::Gates => &crate::race::GATES,
             Id::Blast => &crate::strike::BLASTS,
             Id::Updates => &crate::update::MODE_NAMES,
             Id::Update => &crate::update::STATE_NAMES,
             Id::Sound | Id::Hud | Id::GameHud | Id::Sticks | Id::Perf | Id::StickArm | Id::Strike | Id::Targets => ONOFF,
-            Id::Race | Id::NextTarget | Id::Fly | Id::Drone(_) | Id::Volume | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
+            Id::Race | Id::NextTarget | Id::Fly | Id::Drone(_) | Id::Volume | Id::Angle | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
         })
     }
 
@@ -104,7 +109,7 @@ impl Item {
             Id::Volume => Kind::Slider,
             Id::Drone(_) => Kind::Pick,
             Id::Fly | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio | Id::Race | Id::NextTarget | Id::Update => Kind::Action,
-            Id::Arena | Id::Laps | Id::Blast | Id::Mode | Id::Air | Id::Camera | Id::Start | Id::Updates => Kind::Choice,
+            Id::Angle | Id::Gates | Id::Arena | Id::Laps | Id::Blast | Id::Mode | Id::Air | Id::Camera | Id::Start | Id::Updates => Kind::Choice,
         }
     }
 
@@ -116,6 +121,7 @@ impl Item {
         match (self.choices(), self.id) {
             (Some(c), _) => c[self.value.clamp(0, c.len() as i32 - 1) as usize].to_string(),
             (None, Id::Volume) => format!("{} %", self.value * 10),
+            (None, Id::Angle) => format!("{}°", self.value),
             (None, Id::Fly) => if self.value != 0 { "Land" } else { "Take off" }.to_string(),
             (None, Id::Drone(_)) => if self.value != 0 { "In use" } else { "Choose" }.to_string(),
             (None, Id::Race) => if self.value != 0 { "Quit" } else { "Start" }.to_string(),
@@ -136,6 +142,8 @@ impl Item {
             Id::Mode => "Acro: you control the rotation rate. Angle and Horizon level the drone. Radio: your AUX2 switch.",
             Id::Air => "Air mode keeps the motors spinning at low throttle, for flips and rolls. Radio: your AUX5 switch.",
             Id::Camera => "Which view you see while flying (key C).",
+            Id::Angle => "Tilt of the FPV camera. More for fast flying. In flight: Page Up / Page Down, or Ctrl + and Ctrl -.",
+            Id::Gates => "Game: rings that stand in the world. Square: drawn over the picture, shakes with frame generation.",
             Id::Start => "Where the drone starts and returns to on reset: in front of you, or the point you saved.",
             Id::SaveHere => "Make your position (or the drone's, while flying) the start point. Also Ctrl+Alt+S.",
             Id::Waypoint => "Put a waypoint on the map first. The drone will start there.",
@@ -197,19 +205,21 @@ impl Menu {
             (TAB_RACE, Id::Race, "Race"),
             (TAB_RACE, Id::Arena, "Arena"),
             (TAB_RACE, Id::Laps, "Laps"),
+            (TAB_RACE, Id::Gates, "Gates"),
             (TAB_STRIKE, Id::Strike, "Kamikaze mode"),
             (TAB_STRIKE, Id::Blast, "Blast"),
             (TAB_STRIKE, Id::Targets, "Mark a target"),
             (TAB_STRIKE, Id::NextTarget, "Another target"),
             (TAB_OPTIONS, Id::Camera, "Camera"),
+            (TAB_OPTIONS, Id::Angle, "Camera angle"),
             (TAB_OPTIONS, Id::Hud, "Drone HUD"),
             (TAB_OPTIONS, Id::Sticks, "Stick display"),
             (TAB_OPTIONS, Id::GameHud, "Hide game HUD"),
-            (TAB_OPTIONS, Id::Perf, "Performance info"),
             (TAB_OPTIONS, Id::Sound, "Motor sound"),
             (TAB_OPTIONS, Id::Volume, "Volume"),
             (TAB_SETUP, Id::Radio, "Radio setup"),
             (TAB_SETUP, Id::StickArm, "Arm with sticks"),
+            (TAB_SETUP, Id::Perf, "Performance info"),
             (TAB_SETUP, Id::Updates, "New versions"),
             (TAB_SETUP, Id::Update, concat!("FPVI ", env!("CARGO_PKG_VERSION"))),
         ]);
@@ -301,7 +311,12 @@ impl Menu {
         let n = it.max() + 1;
         let old = it.value;
         // Choices wrap around, the volume stops at its ends.
-        it.value = if it.id == Id::Volume { (it.value + d).clamp(0, 10) } else { (it.value + d).rem_euclid(n) };
+        it.value = if it.id == Id::Volume {
+            (it.value + d).clamp(0, 10)
+        } else if it.id == Id::Angle {
+            // To the next 5 degrees; the keys in flight do the fine steps.
+            (if d > 0 { it.value / 5 * 5 + 5 } else { (it.value + 4) / 5 * 5 - 5 }).clamp(0, crate::settings::MAX_ANGLE)
+        } else { (it.value + d).rem_euclid(n) };
         if it.value != old { Event::Changed(it.id) } else { Event::None }
     }
 
@@ -348,6 +363,22 @@ mod tests {
             Id::Hud | Id::Sound | Id::Drone(4) => 1,
             _ => 0,
         })
+    }
+
+    #[test]
+    fn the_camera_angle_goes_in_fives_and_stops_at_the_ends() {
+        let mut m = menu();
+        m.select(Id::Angle);
+        m.set(Id::Angle, 23);
+        m.right();
+        assert_eq!(m.current().text(), "25°");
+        m.set(Id::Angle, 23);
+        m.left();
+        assert_eq!(m.value(Id::Angle), 20);
+        for _ in 0..20 { m.left(); }
+        assert_eq!(m.value(Id::Angle), 0);
+        for _ in 0..20 { m.right(); }
+        assert_eq!(m.value(Id::Angle), 70);
     }
 
     #[test]

@@ -58,6 +58,7 @@ fn main() {
                 (api.fpv_drone_reset)(drone, &[0.0; 3], &[0.0, 0.0, 0.0, 1.0]);
             }
             fly(&api, drone, &mut frame, 1.5, [0.0, 0.0, -1.0, 0.0, -1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
+            let tilt = frame.camera.forward[2].asin().to_degrees();
             let mut modes = String::new();
             let mut armed = true;
             let mut top = 0.0f32;
@@ -67,9 +68,9 @@ fn main() {
                 top = top.max(frame.position[2]);
                 modes += &format!("{} ", screens::mode_name(frame.flags));
             }
-            let ok = r == fpv::OK && cli && armed && top > 0.3 && modes == "ACRO HORIZON ANGLE ";
+            let ok = (tilt - d.uptilt() as f32).abs() < 2.0 && r == fpv::OK && cli && armed && top > 0.3 && modes == "ACRO HORIZON ANGLE ";
             bad += !ok as u32;
-            println!("{} {:18} set={} ({took} ms) armed={armed} climbed={top:5.1} m cells={} fov={:.0} modes={modes}{}", if ok { "ok  " } else { "FAIL" }, d.file, api.result_string(r), frame.battery.cell_count, frame.camera.fov_y_degrees, frame.arming_text());
+            println!("{} {:18} camera={tilt:.1} set={} ({took} ms) armed={armed} climbed={top:5.1} m cells={} fov={:.0} modes={modes}{}", if ok { "ok  " } else { "FAIL" }, d.file, api.result_string(r), frame.battery.cell_count, frame.camera.fov_y_degrees, frame.arming_text());
             if round == 1 { break; }
         }
         if round == 0 {

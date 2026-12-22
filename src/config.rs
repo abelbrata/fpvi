@@ -24,6 +24,8 @@ key.props   = p               # new propellers
 key.hud     = h               # hide / show the HUD for a clean picture
 key.flymenu = m               # the menu, without Ctrl+Alt
 key.land    = l               # land and go back to the player, without Ctrl+Alt
+key.angle_up   = pageup or ctrl+plus     # tilt the FPV camera up, 1 degree a press, hold for more
+key.angle_down = pagedown or ctrl+minus  # and down
 key.detonate = x              # kamikaze mode: set off the charge (also the AUX3 switch)
 
 # ---- radio (USB joystick mode) ---------------------------------------------------------------
@@ -51,6 +53,7 @@ radio.stick_arm = 1
 view.hud       = 1            # 0 hides the HUD (H in flight)
 view.hide_game_hud = 1        # hide the game's minimap and HUD while flying
 view.near_clip = 0.05         # camera near plane in metres
+view.angle     = auto         # FPV camera angle in degrees, 0-70 (auto = the drone's own)
 view.fov       = 0            # vertical FOV in degrees for the FPV camera, 0 = libfpv's own
 view.hud_scale = 1.0
 view.sticks    = 1            # stick and switch display in flight
@@ -73,6 +76,7 @@ race.laps      = 3            # 1, 2, 3, 5 or 10
 strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large
 strike.targets = 1            # mark a vehicle to hit
+race.gates     = game         # game (the game's own, steady in the world) or square (drawn by FPVI)
 update.mode    = ask          # new versions on GitHub: off, ask (tells you) or auto (installs them)
 
 # ---- start point ----------------------------------------------------------------------------
@@ -103,6 +107,8 @@ pub struct Config {
     pub key_flymenu: Combo,
     pub key_land: Combo,
     pub key_detonate: Combo,
+    pub key_angle_up: [Combo; 2],
+    pub key_angle_down: [Combo; 2],
     pub device: Option<u32>,
     pub sources: [Source; CHANNELS],
     pub cal: [AxisCfg; AXES],
@@ -112,6 +118,10 @@ pub struct Config {
     pub drone: usize,
     pub near_clip: f32,
     pub fov: f32,
+    /// FPV camera angle in degrees. None: the drone's own.
+    pub angle: Option<i32>,
+    /// Index into `race::GATES`.
+    pub gates: usize,
     pub hud_scale: f32,
     pub sticks: bool,
     pub stick_arm: bool,
@@ -151,6 +161,8 @@ impl Default for Config {
             key_flymenu: k("m"),
             key_land: k("l"),
             key_detonate: k("x"),
+            key_angle_up: [k("pageup"), k("ctrl+plus")],
+            key_angle_down: [k("pagedown"), k("ctrl+minus")],
             device: None,
             sources: default_sources(),
             cal: [AxisCfg::default(); AXES],
@@ -159,6 +171,8 @@ impl Default for Config {
             drone: crate::drones::DEFAULT,
             near_clip: 0.05,
             fov: 0.0,
+            angle: None,
+            gates: 0,
             hud_scale: 1.0,
             sticks: true,
             stick_arm: true,
@@ -216,6 +230,13 @@ impl Config {
         combo("key.flymenu", &mut c.key_flymenu, &mut bad);
         combo("key.land", &mut c.key_land, &mut bad);
         combo("key.detonate", &mut c.key_detonate, &mut bad);
+        for (key, slot) in [("key.angle_up", &mut c.key_angle_up), ("key.angle_down", &mut c.key_angle_down)] {
+            match kv.get(key).map(|v| (v, Combo::parse_two(v))) {
+                Some((_, Some(two))) => *slot = two,
+                Some((v, None)) => bad.push(format!("{key} = {v}")),
+                None => {}
+            }
+        }
 
         if let Some(v) = kv.get("radio.device") {
             c.device = v.parse().ok();
@@ -262,6 +283,7 @@ impl Config {
             }
         };
         pick("race.arena", &mut c.arena, &crate::race::index_of);
+        pick("race.gates", &mut c.gates, &|v| crate::race::GATES.iter().position(|g| g.eq_ignore_ascii_case(v)));
         pick("update.mode", &mut c.update, &|v| crate::update::MODES.iter().position(|m| m.eq_ignore_ascii_case(v)));
         pick("race.laps", &mut c.laps, &|v| crate::race::LAP_NAMES.iter().position(|l| *l == v));
         pick("strike.blast", &mut c.blast, &|v| crate::strike::BLASTS.iter().position(|b| b.eq_ignore_ascii_case(v)));
@@ -274,6 +296,7 @@ impl Config {
         if let Some(v) = kv.get("view.near_clip").and_then(|v| v.parse::<f32>().ok()) {
             c.near_clip = v.clamp(0.01, 1.0);
         }
+        c.angle = kv.get("view.angle").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 70.0) as i32);
         if let Some(v) = kv.get("view.fov").and_then(|v| v.parse::<f32>().ok()) {
             c.fov = v.clamp(0.0, 130.0);
         }
@@ -383,7 +406,7 @@ mod tests {
         assert_eq!((c.flight_mode, c.flight_air), (Some(1), Some(2))); // acro, air mode on
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);
-        assert_eq!(c.update, 1);
+        assert_eq!((c.update, c.gates, c.angle), (1, 0, None));
         assert_eq!((c.arena, c.laps, c.blast, c.strike, c.targets), (d.arena, d.laps, d.blast, false, true));
         assert_eq!((c.key_flymenu, c.key_land, c.key_detonate), (d.key_flymenu, d.key_land, d.key_detonate));
     }
@@ -391,7 +414,7 @@ mod tests {
     #[test]
     fn overrides_and_bad_lines() {
         let text = "key.fly = ctrl+alt+g\nradio.pitch = -axis1\nradio.aux3 = button4\nradio.device = 2\n\
-                    radio.axis2.min = 100\nradio.axis2.deadband = 0.9\nkey.reset = nonsense\nview.fov = 500\n";
+                    radio.axis2.min = 100\nradio.axis2.deadband = 0.9\nkey.reset = nonsense\nview.fov = 500\nview.angle = 90\n";
         let (c, bad) = Config::parse(text);
         assert_eq!(c.key_fly, Combo::parse("ctrl+alt+g").unwrap());
         assert_eq!(c.sources[1], Source::Axis(1, true));
@@ -399,7 +422,7 @@ mod tests {
         assert_eq!(c.device, Some(2));
         assert_eq!(c.cal[2].min, Some(100.0));
         assert_eq!(c.cal[2].deadband, 0.5);
-        assert_eq!(c.fov, 130.0);
+        assert_eq!((c.fov, c.angle), (130.0, Some(70)));
         assert_eq!(bad, vec!["key.reset = nonsense".to_string()]);
         assert_eq!(c.key_reset, Config::default().key_reset);
     }

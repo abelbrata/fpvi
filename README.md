@@ -162,6 +162,7 @@ Notes:
 | **M** | Open or close the menu | while flying |
 | **L** | Land and go back to the player | while flying |
 | **C** | Switch camera: FPV, chase, line of sight | while flying |
+| **Page Up / Page Down** or **Ctrl + / Ctrl -** | Camera angle up or down, 1 degree a press, hold for more. Saved for the next flight | while flying |
 | **R** | Back to the start point. In a race: back to the last gate, the clock keeps running | while flying |
 | **X** | Set off the charge | in kamikaze mode |
 | **Y** | Move the player to the drone and stop flying | while flying |
@@ -188,10 +189,10 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 |---|---|
 | **FLY** | Take off / Land, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
 | **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
-| **RACE** | Start or quit, Arena, Laps, with a map of the course and your best lap |
+| **RACE** | Start or quit, Arena, Laps, Gates, with a map of the course and your best lap |
 | **KAMIKAZE** | Kamikaze mode, Blast size, Mark a target, Another target |
-| **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
-| **SETUP** | Radio setup, Arm with sticks, New versions, and a row with your version to check or install |
+| **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
+| **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, and a row with your version to check or install |
 
 **Mouse:** point to select, click to change or pick, drag the volume, right click for the previous value. While the menu is open the mouse and
 keyboard stay out of the game, the view on foot stands still and a drone in the air is paused. The game world itself keeps running.
@@ -218,8 +219,12 @@ These are libfpv's physical presets. The choice is saved as `drone.type` in `fpv
 ## Racing
 
 Open the menu, go to **RACE**, choose an arena and press **Start**. FPVI loads the map there, places the gates over the ground and puts
-your drone in front of the first one. Arm and fly through the yellow gate: that starts the clock. The teal gate is the one after it.
-Gates are square frames drawn by FPVI, so you can see them through trees and buildings.
+your drone in front of the first one. Arm and fly through the first gate: that starts the clock. The one after it is already showing.
+
+**Gates** chooses how they look:
+
+- **Game** (default): the game's own glowing race gates. They stand in the world and hold perfectly still. They need game build 1.0.2.1; on others FPVI draws the square ones.
+- **Square**: FPVI's yellow frames, the one after in teal. You see them through trees and buildings, but they are drawn over the finished picture, so they shake a little against it, and clearly so with frame generation (DLSS) on.
 
 | Arena | Kind | |
 |---|---|---|
@@ -259,7 +264,7 @@ so the drone does not fall through the ground.
 ## Performance
 
 The biggest cost is the collision check: libfpv asks for up to 15 test rays per frame, and the game answers each one on the game thread.
-In busy places (many cars and people) the frame rate can drop. Turn on **OPTIONS, Performance info** to see the FPS and the collision cost in the corner.
+In busy places (many cars and people) the frame rate can drop. Turn on **SETUP, Performance info** to see the FPS and the collision cost in the corner.
 
 **The resolution cannot be changed from this mod.** ViceHook has no call for it, and in VODKA the output resolution is only read when the game starts.
 If it feels heavy, use **VODKA's own F10 menu** (live, while playing): **Upscaler mode** (quality, balanced, performance) sets the
@@ -324,7 +329,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 101 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 104 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons
@@ -362,7 +367,7 @@ Full credits are in [THIRD_PARTY.md](THIRD_PARTY.md). In short:
   It contains [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt and Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by **Ethan Aldrich** (MIT): the script host and the functions bound in `src/hook.rs`.
 - How this mod works (script camera, map streaming focus, collision probes, loading libfpv) was learned from Vice City FPV and gtave-fpv by **bwcon**, and gtaiv-fpv by **hammerill**.
-  FPVI is a rewrite in Rust that follows that approach. The one thing taken over is how the game's HUD is hidden (`src/gamehud.rs`), from Vice City FPV. The race courses and gates are FPVI's own.
+  FPVI is a rewrite in Rust that follows that approach. The one thing taken over is how the game's HUD is hidden (`src/gamehud.rs`), from Vice City FPV. The square gates and the courses are FPVI's own; the code that shows the game's own race gates (`src/marker.rs`) also follows Vice City FPV.
 - The game's function ids (natives) come from the ScriptHook VI NativeDB (CC BY 4.0), through the ViceHook SDK.
 
 FPVI is a community project and is not affiliated with the game's makers, ViceHook or libfpv.

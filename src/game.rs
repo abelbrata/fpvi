@@ -6,7 +6,7 @@ use crate::fpv::{self, Api, Camera, Drone, Frame, RaycastHit};
 use crate::hook::{Entity, Hook};
 use crate::audio;
 use crate::calib::Wizard;
-use crate::input::{self, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
+use crate::input::{self, ACT_ANGLE_DOWN, ACT_ANGLE_UP, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
 use crate::rc;
 use crate::menu::{self, Menu};
 use crate::screens;
@@ -124,6 +124,8 @@ pub struct Game {
     pub strike: Mutex<modes::Strike>,
     /// When the last launch or landing was asked for.
     pub switched: Mutex<Option<Instant>>,
+    /// The camera angle was just changed: shown until then, and saved after.
+    pub angled: Mutex<Option<Instant>>,
 }
 
 pub struct MenuPreview {
@@ -456,7 +458,7 @@ impl Game {
         let f = FLIGHT.grab().take()?;
         FLYING.store(false, Ordering::Release);
         modes::HOLD.store(false, Ordering::Release);
-        self.end_race();
+        self.end_race(h);
         self.pause_drone(false);
         nat::render_script_cams(h, false);
         nat::camera_active(h, f.cam, false);
@@ -472,8 +474,17 @@ impl Game {
                 (api.fpv_drone_delete)(f.drone);
             }
         }
+        self.save_angle(h, true);
         log!("landed");
         Some(f)
+    }
+
+    /// Writes a changed camera angle to fpvi.ini, once the pilot is done with it.
+    fn save_angle(&self, h: &Hook, now: bool) {
+        let done = { self.angled.grab().take_if(|t| now || Instant::now() >= *t).is_some() };
+        if done {
+            self.save_settings(h);
+        }
     }
 
     /// Lets the player go: now, or once the ground under them is loaded.
@@ -878,6 +889,8 @@ impl Game {
             menu::Id::Mode => settings::mode(),
             menu::Id::Air => settings::air(),
             menu::Id::Camera => view,
+            menu::Id::Angle => settings::angle(),
+            menu::Id::Gates => settings::GATES.load(Ordering::Relaxed),
             menu::Id::Start => start_saved,
             menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart => 0,
             menu::Id::Perf => settings::PERF.load(Ordering::Relaxed) as i32,
@@ -1191,6 +1204,8 @@ impl Game {
                     f.view = view_of(v);
                 }
             }
+            menu::Id::Angle => settings::set_angle(v),
+            menu::Id::Gates => settings::GATES.store(v, Relaxed),
             menu::Id::Volume => {
                 settings::set_volume(v as f32 / 10.0);
                 if let Some(api) = self.api() {
@@ -1250,6 +1265,8 @@ impl Game {
             ("strike.enabled".to_string(), onoff(settings::STRIKE.load(Relaxed))),
             ("strike.blast".to_string(), crate::strike::BLASTS[settings::BLAST.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
             ("strike.targets".to_string(), onoff(settings::TARGETS.load(Relaxed))),
+            ("view.angle".to_string(), settings::angle_text()),
+            ("race.gates".to_string(), crate::race::GATES[settings::GATES.load(Relaxed).clamp(0, 1) as usize].to_lowercase()),
             ("update.mode".to_string(), crate::update::MODES[settings::UPDATE.load(Relaxed).clamp(0, 2) as usize].to_string()),
             ("view.sticks".to_string(), onoff(settings::STICKS.load(Relaxed))),
             ("audio.enabled".to_string(), onoff(settings::AUDIO.load(Relaxed))),
@@ -1343,6 +1360,11 @@ impl Game {
             }
             self.save_settings(h);
         }
+        if actions & (ACT_ANGLE_UP | ACT_ANGLE_DOWN) != 0 {
+            let d = (actions & ACT_ANGLE_UP != 0) as i32 - (actions & ACT_ANGLE_DOWN != 0) as i32;
+            settings::set_angle(settings::angle() + d);
+            *self.angled.grab() = Some(Instant::now() + std::time::Duration::from_millis(1500));
+        }
         gamehud::hide(h, settings::HIDE_GAME_HUD.load(Ordering::Relaxed));
         if actions & ACT_PROPS != 0 {
             unsafe { (api.fpv_drone_replace_props)(f.drone) };
@@ -1407,7 +1429,7 @@ impl Game {
         nat::set_focus(h, f.frame.position, f.frame.velocity);
 
         let mut cam = match f.view {
-            View::Fpv => f.frame.camera,
+            View::Fpv => tilt(f.frame.camera, (settings::angle() - drones::get(settings::drone()).uptilt()) as f32),
             View::Chase => f.frame.chase_camera,
             View::Los => f.frame.los_camera,
         };
@@ -1425,6 +1447,10 @@ impl Game {
                 return;
             }
         }
+        if self.angled.grab().is_some() {
+            screens::draw_angle(&Ui::new(h), settings::angle());
+        }
+        self.save_angle(h, false);
         if settings::HUD.load(Ordering::Relaxed) {
             screens::draw_hud(
                 &Ui::new(h),
@@ -1440,12 +1466,29 @@ impl Game {
     }
 }
 
+/// The camera pointed `degrees` further up, about its own right side.
+fn tilt(mut c: Camera, degrees: f32) -> Camera {
+    let (s, k) = degrees.to_radians().sin_cos();
+    let (f, u) = (c.forward, c.up);
+    c.forward = [0, 1, 2].map(|i| f[i] * k + u[i] * s);
+    c.up = [0, 1, 2].map(|i| u[i] * k - f[i] * s);
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn close(a: [f32; 3], b: [f32; 3]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4)
+    }
+
+    #[test]
+    fn tilting_the_camera_turns_it_about_its_right_side() {
+        let c = Camera { forward: [0.0, 1.0, 0.0], up: [0.0, 0.0, 1.0], right: [1.0, 0.0, 0.0], ..Default::default() };
+        let t = tilt(c, 90.0);
+        assert!(close(t.forward, [0.0, 0.0, 1.0]) && close(t.up, [0.0, -1.0, 0.0]) && close(t.right, c.right));
+        assert!(close(tilt(tilt(c, 33.0), -33.0).forward, c.forward));
     }
 
     #[test]

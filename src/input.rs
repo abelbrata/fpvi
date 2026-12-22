@@ -39,6 +39,8 @@ pub const ACT_HUD: u32 = 1 << 17;
 pub const ACT_CHECK: u32 = 1 << 18;
 /// Set off the kamikaze charge.
 pub const ACT_BOOM: u32 = 1 << 19;
+pub const ACT_ANGLE_UP: u32 = 1 << 20;
+pub const ACT_ANGLE_DOWN: u32 = 1 << 21;
 
 /// Actions waiting for the script fiber.
 static PENDING: AtomicU32 = AtomicU32::new(0);
@@ -196,6 +198,16 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
         };
         if bit != 0 {
             PENDING.fetch_or(bit, Ordering::AcqRel);
+        }
+    }
+    // The camera angle keeps moving while its key is held.
+    if flying && !menu && !up {
+        if let Some(cfg) = CONFIG.get() {
+            for (c, bit) in [(&cfg.key_angle_up, ACT_ANGLE_UP), (&cfg.key_angle_down, ACT_ANGLE_DOWN)] {
+                if c.iter().any(|c| c.matches_sign(key, mods) || c.matches_sign(key, seen)) {
+                    PENDING.fetch_or(bit, Ordering::AcqRel);
+                }
+            }
         }
     }
     if first_press && key == 0x1B && BUSY.load(Ordering::Relaxed) {

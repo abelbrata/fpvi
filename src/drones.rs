@@ -30,6 +30,13 @@ pub struct DroneType {
     pub colors: [u32; 3],
 }
 
+impl DroneType {
+    /// Degrees the camera points up in the preset file (`uptiltDeg`, 25 where it says nothing).
+    pub fn uptilt(&self) -> i32 {
+        if self.style == Style::Whoop { 20 } else { 25 }
+    }
+}
+
 pub const DRONES: [DroneType; 7] = [
     DroneType {
         file: "betafpv-air65-ii",

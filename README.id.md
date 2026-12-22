@@ -160,6 +160,7 @@ Catatan:
 | **M** | Buka atau tutup menu | saat terbang |
 | **L** | Mendarat dan kembali ke pemain | saat terbang |
 | **C** | Ganti kamera: FPV, chase, line of sight | saat terbang |
+| **Page Up / Page Down** atau **Ctrl + / Ctrl -** | Sudut kamera naik atau turun, 1 derajat tiap tekan, tahan untuk terus. Tersimpan untuk terbang berikutnya | saat terbang |
 | **R** | Kembali ke titik start. Saat balapan: ke gerbang terakhir, waktu tetap berjalan | saat terbang |
 | **X** | Ledakkan muatan | mode kamikaze |
 | **Y** | Pindahkan pemain ke posisi drone dan berhenti terbang | saat terbang |
@@ -186,10 +187,10 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 |---|---|
 | **FLY** | Take off / Land, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
 | **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
-| **RACE** | Mulai atau berhenti, arena, jumlah putaran, peta lintasan, dan rekor Anda |
+| **RACE** | Mulai atau berhenti, arena, jumlah putaran, jenis gerbang, peta lintasan, dan rekor Anda |
 | **KAMIKAZE** | Kamikaze mode, Blast, Mark a target, Another target |
-| **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
-| **SETUP** | Radio setup, Arm with sticks, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
+| **OPTIONS** | Camera, Camera angle, Drone HUD, Stick display, Hide game HUD, Motor sound, Volume |
+| **SETUP** | Radio setup, Arm with sticks, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
 
 **Mouse:** arahkan untuk memilih, klik untuk mengubah, geser bar volume, klik kanan untuk nilai sebelumnya. Selama menu terbuka, mouse dan
 keyboard tidak masuk ke game, kamera diam, dan drone yang sedang terbang di-pause. Dunia gamenya sendiri tetap berjalan.
@@ -216,8 +217,12 @@ Semuanya preset fisik dari libfpv. Pilihan disimpan sebagai `drone.type` di `fpv
 ## Balapan
 
 Buka menu, pindah ke **RACE**, pilih arena, lalu tekan **Start**. FPVI memuat peta di sana, menaruh gerbang mengikuti permukaan tanah, dan
-menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang kuning: saat itu waktu mulai berjalan. Gerbang teal adalah gerbang sesudahnya.
-Gerbangnya bingkai persegi yang digambar FPVI sendiri, jadi tetap terlihat di balik pohon dan gedung.
+menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang pertama: saat itu waktu mulai berjalan. Gerbang sesudahnya sudah ikut terlihat.
+
+**Gates** menentukan bentuk gerbang:
+
+- **Game** (bawaan): gerbang balap menyala milik game. Berdiri di dunia game dan tidak bergerak sama sekali. Butuh game build 1.0.2.1; di build lain FPVI menggambar yang persegi.
+- **Square**: bingkai kuning buatan FPVI, gerbang sesudahnya teal. Terlihat menembus pohon dan gedung, tetapi digambar di atas gambar yang sudah jadi, jadi sedikit bergetar, dan jelas bergetar kalau frame generation (DLSS) aktif.
 
 | Arena | Jenis | |
 |---|---|---|
@@ -257,7 +262,7 @@ supaya drone tidak jatuh menembus tanah.
 ## Performa
 
 Beban terbesar adalah cek tabrakan: libfpv meminta sampai 15 sinar uji per frame, dan tiap sinar dijawab oleh game di thread game.
-Di tempat ramai (banyak mobil dan orang) frame rate bisa turun. Aktifkan **OPTIONS, Performance info** untuk melihat FPS dan biaya cek tabrakan di pojok layar.
+Di tempat ramai (banyak mobil dan orang) frame rate bisa turun. Aktifkan **SETUP, Performance info** untuk melihat FPS dan biaya cek tabrakan di pojok layar.
 
 **Resolusi tidak bisa diubah dari mod ini.** ViceHook tidak punya perintah untuk itu, dan di VODKA resolusi output hanya dibaca saat game dimulai.
 Kalau terasa berat, pakai menu **F10 milik VODKA** (langsung saat bermain): **Upscaler mode** (quality, balanced, performance) mengatur
@@ -322,7 +327,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 101 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 104 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio
@@ -358,7 +363,7 @@ Kredit lengkap ada di [THIRD_PARTY.md](THIRD_PARTY.md). Ringkasnya:
   Memuat [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt, dan Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) oleh **Ethan Aldrich** (MIT): host script dan fungsi yang diikat di `src/hook.rs`.
 - Acuan cara kerja (kamera script, fokus streaming peta, probe tabrakan, memuat libfpv): Vice City FPV dan gtave-fpv oleh **bwcon**, dan gtaiv-fpv oleh **hammerill**.
-  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Satu hal yang diambil langsung adalah cara menyembunyikan HUD game (`src/gamehud.rs`), dari Vice City FPV. Lintasan dan gerbang balapnya rancangan FPVI sendiri.
+  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Satu hal yang diambil langsung adalah cara menyembunyikan HUD game (`src/gamehud.rs`), dari Vice City FPV. Lintasan dan gerbang perseginya rancangan FPVI sendiri; kode yang menampilkan gerbang balap milik game (`src/marker.rs`) juga mengikuti Vice City FPV.
 - Daftar perintah game (id native) berasal dari ScriptHook VI NativeDB (CC BY 4.0), lewat SDK ViceHook.
 
 FPVI adalah proyek komunitas dan tidak berafiliasi dengan pembuat game, ViceHook, atau libfpv.

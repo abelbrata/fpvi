@@ -528,9 +528,12 @@ fn to_camera(c: &fpv::Camera, p: [f32; 3]) -> [f32; 3] {
 }
 
 /// Points at something: a label on it, or an arrow at the edge towards it when it is out of view.
-fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, color: u32) {
+fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, color: u32, tag: bool) {
     let seen = project(c, fov, ui.a, p).filter(|([x, y], _)| (0.06..ui.a - 0.06).contains(x) && (0.12..0.86).contains(y));
     if let Some(([x, y], _)) = seen {
+        if !tag {
+            return;
+        }
         ui.fit(label, x, (y - 0.055).max(0.10), 0.018, color, 1, 0.2);
         return;
     }
@@ -597,18 +600,18 @@ fn draw_gate(ui: &Ui, c: &fpv::Camera, fov: f32, g: &crate::race::Gate, color: u
     }
 }
 
-/// The race: the next two gates, the way to the next one, and the clock.
-pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, text: bool) {
+/// The race: the next two gates (`gates`: unless the game shows them), the way to the next one, and the clock.
+pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, gates: bool, text: bool) {
     let fov = c.fov_y_degrees;
-    if let Some(g) = r.after() {
+    if let Some(g) = r.after().filter(|_| gates) {
         draw_gate(ui, c, fov, g, ui::alpha(ui::ACCENT, 0x80), false);
     }
-    if let Some(g) = r.target() {
+    if let Some(g) = r.target().filter(|_| gates) {
         draw_gate(ui, c, fov, g, 0xffd23fe6, true);
     }
     if let Some(g) = r.target() {
         let d = crate::spawn::distance(g.pos, c.position);
-        draw_pointer(ui, c, fov, g.pos, &format!("{d:.0} m"), 0xffd23fff);
+        draw_pointer(ui, c, fov, g.pos, &format!("{d:.0} m"), 0xffd23fff, gates);
     }
     if !text {
         return;
@@ -625,7 +628,8 @@ pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, text: 
     };
     ui.fit(&left, x + 0.018, 0.040, 0.0145, if r.finished.is_some() { ui::ON } else { ui::DIM }, 0, w * 0.52);
     let gate = if r.finished.is_some() { r.gates.len() } else if r.started.is_some() && r.next == 0 { r.gates.len() } else { r.next };
-    ui.fit(&format!("GATE {gate} / {}", r.gates.len()), x + w - 0.018, 0.040, 0.0145, ui::DIM, 2, w * 0.40);
+    let far = r.target().map_or(String::new(), |g| format!("{:.0} m    ", crate::spawn::distance(g.pos, c.position)));
+    ui.fit(&format!("{far}GATE {gate} / {}", r.gates.len()), x + w - 0.018, 0.040, 0.0145, ui::DIM, 2, w * 0.40);
     let flash = t - r.passed_at < 0.35 && r.finished.is_none();
     ui.fit(&crate::race::clock(now), x + 0.018, 0.064, 0.036, if flash { ui::ACCENT } else { ui::TEXT }, 0, w * 0.48);
     let row = |label: &str, v: Option<f64>, y: f32, col: u32| ui.fit(&format!("{label} {}", v.map_or("-".into(), crate::race::clock)), x + w - 0.018, y, 0.0155, col, 2, w * 0.44);
@@ -636,6 +640,15 @@ pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, text: 
         ui.fit(head, ui.a / 2.0, 0.26, 0.05, if r.record { ui::ON } else { ui::TEXT }, 1, ui.a * 0.8);
         ui.fit("R: race again     L: back to the game     M: another arena", ui.a / 2.0, 0.325, 0.020, ui::TEXT, 1, ui.a * 0.8);
     }
+}
+
+/// The camera angle, for a moment after it was changed.
+pub fn draw_angle(ui: &Ui, degrees: i32) {
+    let w = 0.30;
+    let x = (ui.a - w) / 2.0;
+    ui.round(x, 0.70, w, 0.056, 0.016, ui::BG_SOFT);
+    ui.fit("CAMERA ANGLE", x + 0.018, 0.7205, 0.0145, ui::DIM, 0, w * 0.6);
+    ui.fit(&format!("{degrees}°"), x + w - 0.018, 0.712, 0.030, ui::ACCENT, 2, w * 0.35);
 }
 
 /// Kamikaze mode in flight: the state of the charge, the target and the score.
@@ -661,7 +674,7 @@ pub fn draw_strike(ui: &Ui, s: &StrikeView, c: &fpv::Camera, text: bool) {
                 }
             }
         }
-        draw_pointer(ui, c, c.fov_y_degrees, top, &format!("{d:.0} m"), ui::DANGER);
+        draw_pointer(ui, c, c.fov_y_degrees, top, &format!("{d:.0} m"), ui::DANGER, true);
     }
     if !text {
         return;
@@ -1006,7 +1019,8 @@ mod tests {
                     r.finished = done;
                     r.started = done;
                     let rec = Recorder::new();
-                    draw_race(&Ui::with(&rec, a), &r, &c, 1.0, true);
+                    draw_race(&Ui::with(&rec, a), &r, &c, 1.0, true, true);
+                    draw_angle(&Ui::with(&rec, a), 70);
                     assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, gate {p:?}");
                 }
                 let rec = Recorder::new();

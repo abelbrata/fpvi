@@ -110,6 +110,8 @@ pub const ARENAS: [Arena; 9] = [
 pub const NAMES: [&str; 9] = [
     "Ocean Beach Slalom", "Little Cuba Climb", "Downtown Rooftops", "Kalaga Crossover", "Buckskin Arrowhead", "Runway Drag", "Dalton Trefoil", "Moreau Sawmill Maze", "Around me: figure eight",
 ];
+/// Who shows the gates.
+pub const GATES: [&str; 2] = ["Game", "Square"];
 pub const LAPS: [u32; 5] = [1, 2, 3, 5, 10];
 pub const LAP_NAMES: [&str; 5] = ["1", "2", "3", "5", "10"];
 

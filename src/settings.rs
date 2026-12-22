@@ -21,7 +21,12 @@ pub static UPDATE: AtomicI32 = AtomicI32::new(1);
 /// Index into `strike::BLASTS`, `race::ARENAS` and `race::LAPS`.
 pub static BLAST: AtomicI32 = AtomicI32::new(1);
 pub static ARENA: AtomicI32 = AtomicI32::new(0);
+/// Index into `race::GATES`.
+pub static GATES: AtomicI32 = AtomicI32::new(0);
 pub static LAPS: AtomicI32 = AtomicI32::new(2);
+/// FPV camera angle in degrees, below 0 for the drone's own.
+static ANGLE: AtomicI32 = AtomicI32::new(-1);
+pub const MAX_ANGLE: i32 = 70;
 static VOLUME: AtomicU32 = AtomicU32::new(0x3f4ccccd); // 0.8
 static MODE: AtomicI32 = AtomicI32::new(1);
 static AIR: AtomicI32 = AtomicI32::new(2);
@@ -46,6 +51,8 @@ pub fn init(cfg: &Config) {
     TARGETS.store(cfg.targets, Relaxed);
     BLAST.store(cfg.blast as i32, Relaxed);
     ARENA.store(cfg.arena as i32, Relaxed);
+    GATES.store(cfg.gates as i32, Relaxed);
+    ANGLE.store(cfg.angle.unwrap_or(-1), Relaxed);
     UPDATE.store(cfg.update as i32, Relaxed);
     LAPS.store(cfg.laps as i32, Relaxed);
     set_drone(cfg.drone as i32);
@@ -61,6 +68,26 @@ pub fn drone() -> i32 {
 
 pub fn set_drone(i: i32) {
     DRONE.store(i.clamp(0, crate::drones::DRONES.len() as i32 - 1), Relaxed);
+}
+
+/// The camera angle in use.
+pub fn angle() -> i32 {
+    match ANGLE.load(Relaxed) {
+        a if a >= 0 => a,
+        _ => crate::drones::get(drone()).uptilt(),
+    }
+}
+
+pub fn set_angle(a: i32) {
+    ANGLE.store(a.clamp(0, MAX_ANGLE), Relaxed);
+}
+
+/// What fpvi.ini gets.
+pub fn angle_text() -> String {
+    match ANGLE.load(Relaxed) {
+        a if a >= 0 => a.to_string(),
+        _ => "auto".into(),
+    }
 }
 
 pub fn volume() -> f32 {

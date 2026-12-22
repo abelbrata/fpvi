@@ -249,6 +249,20 @@ fn main() {
     m.check("C changes the camera", m.sees("CHASE [C]"));
     m.tap(b'C');
     m.tap(b'C');
+    m.tap(0x21);
+    m.check("Page Up tilts the camera by one degree", m.sees("CAMERA ANGLE") && m.sees("26°"));
+    (0..9).for_each(|_| { (m.key)(0x21, 0, 0, 0); m.wait(0.05); });
+    (m.key)(0x21, 0, 0, 1);
+    m.check("and goes on while held", m.sees("35°"));
+    m.tap(0x22);
+    m.check("Page Down tilts it back", m.sees("34°"));
+    for (vk, want) in [(0xBBu8, "35°"), (0x6B, "36°"), (0xBD, "35°"), (0x6D, "34°")] {
+        (m.key)(0x11, 0, 0, 0);
+        m.tap(vk);
+        (m.key)(0x11, 0, 0, 1);
+        m.check(&format!("Ctrl and key {vk:#x}: {want}"), m.sees(want));
+    }
+    m.check("the new angle is saved", m.until(3.0, || !m.sees("CAMERA ANGLE") && std::fs::read_to_string(m.dir.join("FPVI/fpvi.ini")).is_ok_and(|t| t.contains("view.angle = 34"))));
     m.combo(b'F');
     m.check("Ctrl+Alt+F lands", m.until(1.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[2 + 6] == 0.0));
     m.wait(0.7);

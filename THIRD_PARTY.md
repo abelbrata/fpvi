@@ -27,8 +27,8 @@ probes and the keys were learned from the following GPL-3.0 mods:
 | [gtave-fpv](https://github.com/bwcon/gtave-fpv) | bwcon |
 | [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv) | hammerill |
 
-One part is taken over from Vice City FPV (GPL-3.0): how the game's own HUD is hidden (`src/gamehud.rs`: the function places, their first bytes
-and the two UI contexts). Where the named places lie on the game map was looked up in its area table; the race courses and gates in `src/race.rs` are FPVI's own.
+Two parts are taken over from Vice City FPV (GPL-3.0): how the game's own HUD is hidden (`src/gamehud.rs`: the function places, their first bytes
+and the two UI contexts), and how the game's own race gates are shown (`src/marker.rs`, after its `marker.cpp`). Where the named places lie on the game map was looked up in its area table; the race courses in `src/race.rs` and the square gates are FPVI's own.
 
 Their own credits (NoclipFPV, Printathan, schuberty, DeraFPV and others) are in the `THIRD_PARTY.md` of the Vice City FPV project.
 

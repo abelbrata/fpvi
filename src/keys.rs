@@ -35,6 +35,25 @@ impl Combo {
         (c.vk != 0).then_some(c)
     }
 
+    /// Like `matches`, but plus and minus are also the ones of the number pad, and plus may be typed with Shift.
+    pub fn matches_sign(&self, vk: u32, m: Mods) -> bool {
+        let (vk, shift) = match vk {
+            0xBB => (vk, self.shift),
+            0x6B if self.vk == 0xBB => (0xBB, m.shift),
+            0x6D if self.vk == 0xBD => (0xBD, m.shift),
+            _ => (vk, m.shift),
+        };
+        self.matches(vk, Mods { shift, ..m })
+    }
+
+    /// Two keys for one thing: "pageup or ctrl+plus". One alone counts for both.
+    pub fn parse_two(s: &str) -> Option<[Combo; 2]> {
+        let mut p = s.split(" or ").map(Combo::parse);
+        let a = p.next()??;
+        let b = p.next().unwrap_or(Some(a))?;
+        p.next().is_none().then_some([a, b])
+    }
+
     /// Like `matches`, for a flight: the game does not see the keyboard then, and Windows' own key state may
     /// miss Ctrl. Alt comes with the key itself, so Alt and the letter are enough for a Ctrl+Alt combo.
     pub fn matches_loosely(&self, vk: u32, m: Mods) -> bool {
@@ -75,6 +94,8 @@ fn vk_of(name: &str) -> Option<u32> {
         "down" => 0x28,
         "comma" | "," => 0xBC,
         "period" | "." => 0xBE,
+        "plus" | "=" => 0xBB,
+        "minus" | "-" => 0xBD,
         "num*" => 0x6A,
         "num+" => 0x6B,
         "num-" => 0x6D,
@@ -96,6 +117,19 @@ mod tests {
         assert_eq!(Combo::parse("Ctrl + Alt + F"), Some(Combo::new(true, true, false, b'F' as u32)));
         assert_eq!(Combo::parse("f3"), Some(Combo::new(false, false, false, 0x72)));
         assert_eq!(Combo::parse("c"), Some(Combo::new(false, false, false, b'C' as u32)));
+    }
+
+    #[test]
+    fn two_keys_and_every_plus() {
+        let [a, b] = Combo::parse_two("pageup or ctrl+plus").unwrap();
+        let ctrl = Mods { ctrl: true, ..Default::default() };
+        assert!(a.matches_sign(0x21, Mods::default()));
+        assert!(b.matches_sign(0xBB, ctrl) && b.matches_sign(0x6B, ctrl) && b.matches_sign(0xBB, Mods { shift: true, ..ctrl }));
+        assert!(!b.matches_sign(0xBB, Mods::default()) && !b.matches_sign(0xBD, ctrl));
+        assert!(Combo::parse("ctrl+minus").unwrap().matches_sign(0x6D, ctrl));
+        let [a, b] = Combo::parse_two("t").unwrap();
+        assert_eq!(a, b);
+        assert!(Combo::parse_two("t or ").is_none() && Combo::parse_two("a or b or c").is_none());
     }
 
     #[test]
