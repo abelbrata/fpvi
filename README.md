@@ -12,7 +12,7 @@
 <p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Website</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a> · <a href="https://ko-fi.com/abelbrata"><b>Buy me a coffee</b></a></p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.2.0-2ee6c8">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.1-2ee6c8">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">

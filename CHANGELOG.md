@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 - Dalton Trefoil is now Ocean Beach Trefoil: the island had the start in the sea or among trees, the beach is open.
 - Kalaga Crossover, Buckskin Arrowhead and Runway Drag look for a clear place first: the ground, trees, walls and water around are measured, and the course moves up to 150 m and turns until its way is free. Without open ground the drone starts in the air, on an unseen platform.
