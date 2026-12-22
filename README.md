@@ -35,6 +35,7 @@
 - [Kamikaze](#kamikaze)
 - [Start and reset point](#start-and-reset-point)
 - [Performance](#performance)
+- [Updates](#updates)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
 - [Building from source](#building-from-source)
@@ -64,7 +65,7 @@
 - **Racing** in nine arenas with gates, laps and saved best times.
 - **Kamikaze mode:** a drone with a charge, a marked target and a real explosion.
 - **A clean picture:** press **H** in flight to hide the drone HUD. The game's own minimap and HUD can go away too.
-- **Tabbed menu** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, RADIO). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
+- **Tabbed menu** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, SETUP). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
 - **Arm with sticks** (throttle down, yaw right, pitch down, roll left) or with a switch.
 - **Your own start point:** save any position, or use the waypoint you set on the game map.
 - **Motor sound** from each motor's RPM, a **HUD** (status, battery, speed, altitude, sticks, switches) and three cameras: FPV, chase and line of sight.
@@ -114,6 +115,8 @@ mods\
 
 **5. Check that FPVI loaded.** Open `mods\FPVI\fpvi.log`. It should contain `fpvi script running`.
 `mods\FPVI\fpvi.ini` is created automatically the first time. If the log is missing, see [Troubleshooting](#troubleshooting).
+
+**Update by hand:** copy the two files from a newer zip over the old ones. From 1.2.0 on FPVI can also [update itself](#updates).
 
 **Uninstall:** delete `FPVI.asi` and the `FPVI` folder from `mods`. Nothing in the game's own files is changed.
 
@@ -188,7 +191,7 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 | **RACE** | Start or quit, Arena, Laps, with a map of the course and your best lap |
 | **KAMIKAZE** | Kamikaze mode, Blast size, Mark a target, Another target |
 | **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
-| **RADIO** | Arm with sticks, Radio setup |
+| **SETUP** | Radio setup, Arm with sticks, New versions, and a row with your version to check or install |
 
 **Mouse:** point to select, click to change or pick, drag the volume, right click for the previous value. While the menu is open the mouse and
 keyboard stay out of the game, the view on foot stands still and a drone in the air is paused. The game world itself keeps running.
@@ -263,6 +266,23 @@ If it feels heavy, use **VODKA's own F10 menu** (live, while playing): **Upscale
 internal render resolution, and it also has object detail distance and pedestrian and traffic density. Also turn frame generation
 (DLSS) off while flying, because it adds input latency.
 
+## Updates
+
+When the game starts, FPVI looks on this repository's Releases page for a newer version and tells you if there is one.
+Open the menu, go to **SETUP** and press **Install** on the last row. The new version runs the next time you start the game.
+Your settings, calibration and best laps stay.
+
+**New versions** in the same tab (`update.mode` in `fpvi.ini`) sets what happens:
+
+| Setting | |
+|---|---|
+| Tell me (`ask`) | The default: you get a message, nothing is installed until you say so |
+| Automatic (`auto`) | New versions are downloaded and installed by themselves |
+| Off (`off`) | FPVI does not go online unless you press **Check** |
+
+Files are fetched over HTTPS from GitHub and compared with the SHA-256 in the release. If anything is wrong, your version stays as it is.
+The check sends nothing but a normal web request with the name and version of FPVI.
+
 ## Troubleshooting
 
 | Symptom | What to check |
@@ -304,7 +324,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 98 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 101 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons
@@ -314,6 +334,8 @@ cargo run --release --example uishot -- some\folder           # draw the menu an
 # play the finished mod in a made-up world: shortcuts, a race and a kamikaze run
 cargo build --release --examples
 target\release\examples\mockgame.exe target\release\fpvi.dll path\to\libfpv.dll
+
+python tools\release.py                                       # pack a release, with update.txt for the updater
 ```
 
 `libfpv.dll` is built from [bwcon/libfpv](https://github.com/bwcon/libfpv) (a submodule in `third_party/libfpv-bwcon`) with MSYS2 mingw64

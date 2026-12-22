@@ -73,6 +73,7 @@ race.laps      = 3            # 1, 2, 3, 5 or 10
 strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large
 strike.targets = 1            # mark a vehicle to hit
+update.mode    = ask          # new versions on GitHub: off, ask (tells you) or auto (installs them)
 
 # ---- start point ----------------------------------------------------------------------------
 # Where the drone starts and returns to on reset. Easiest from the menu (Ctrl+Alt+D) or Ctrl+Alt+S.
@@ -123,6 +124,8 @@ pub struct Config {
     pub perf: bool,
     pub spawn: Spawn,
     /// Index into `race::ARENAS`, and into `race::LAPS`.
+    /// Index into `update::MODES`.
+    pub update: usize,
     pub arena: usize,
     pub laps: usize,
     pub strike: bool,
@@ -165,6 +168,7 @@ impl Default for Config {
             flight_air: Some(2),
             perf: false,
             spawn: Spawn::default(),
+            update: 1,
             arena: 0,
             laps: 2,
             strike: false,
@@ -258,6 +262,7 @@ impl Config {
             }
         };
         pick("race.arena", &mut c.arena, &crate::race::index_of);
+        pick("update.mode", &mut c.update, &|v| crate::update::MODES.iter().position(|m| m.eq_ignore_ascii_case(v)));
         pick("race.laps", &mut c.laps, &|v| crate::race::LAP_NAMES.iter().position(|l| *l == v));
         pick("strike.blast", &mut c.blast, &|v| crate::strike::BLASTS.iter().position(|b| b.eq_ignore_ascii_case(v)));
         if let Some(v) = kv.get("strike.enabled") {
@@ -378,6 +383,7 @@ mod tests {
         assert_eq!((c.flight_mode, c.flight_air), (Some(1), Some(2))); // acro, air mode on
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);
+        assert_eq!(c.update, 1);
         assert_eq!((c.arena, c.laps, c.blast, c.strike, c.targets), (d.arena, d.laps, d.blast, false, true));
         assert_eq!((c.key_flymenu, c.key_land, c.key_detonate), (d.key_flymenu, d.key_land, d.key_detonate));
     }

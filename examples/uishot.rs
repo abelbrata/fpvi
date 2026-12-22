@@ -142,6 +142,7 @@ fn main() {
         ("drone_5", 1920.0, Id::Drone(4), false, false),
         ("view", 1920.0, Id::Hud, false, true),
         ("race", 1920.0, Id::Arena, false, true),
+        ("setup", 1920.0, Id::Update, false, true),
         ("kamikaze", 1920.0, Id::Strike, false, true),
         ("narrow", 1080.0, Id::Drone(2), false, true),
     ] {

@@ -16,6 +16,8 @@ pub static PERF: AtomicBool = AtomicBool::new(false);
 pub static STRIKE: AtomicBool = AtomicBool::new(false);
 /// Mark a vehicle to hit in kamikaze mode.
 pub static TARGETS: AtomicBool = AtomicBool::new(true);
+/// Index into `update::MODES`.
+pub static UPDATE: AtomicI32 = AtomicI32::new(1);
 /// Index into `strike::BLASTS`, `race::ARENAS` and `race::LAPS`.
 pub static BLAST: AtomicI32 = AtomicI32::new(1);
 pub static ARENA: AtomicI32 = AtomicI32::new(0);
@@ -44,6 +46,7 @@ pub fn init(cfg: &Config) {
     TARGETS.store(cfg.targets, Relaxed);
     BLAST.store(cfg.blast as i32, Relaxed);
     ARENA.store(cfg.arena as i32, Relaxed);
+    UPDATE.store(cfg.update as i32, Relaxed);
     LAPS.store(cfg.laps as i32, Relaxed);
     set_drone(cfg.drone as i32);
     set_volume(cfg.volume);

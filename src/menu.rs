@@ -30,15 +30,19 @@ pub enum Id {
     Blast,
     Targets,
     NextTarget,
+    /// What to do about new versions.
+    Updates,
+    /// Look for one, or install it.
+    Update,
 }
 
-pub const TABS: [&str; 6] = ["FLY", "DRONE", "RACE", "KAMIKAZE", "OPTIONS", "RADIO"];
+pub const TABS: [&str; 6] = ["FLY", "DRONE", "RACE", "KAMIKAZE", "OPTIONS", "SETUP"];
 pub const TAB_FLY: usize = 0;
 pub const TAB_DRONE: usize = 1;
 pub const TAB_RACE: usize = 2;
 pub const TAB_STRIKE: usize = 3;
 const TAB_OPTIONS: usize = 4;
-const TAB_RADIO: usize = 5;
+const TAB_SETUP: usize = 5;
 
 /// The most rows any tab shows.
 pub const MAX_ROWS: usize = 7;
@@ -87,6 +91,8 @@ impl Item {
             Id::Arena => &crate::race::NAMES,
             Id::Laps => &crate::race::LAP_NAMES,
             Id::Blast => &crate::strike::BLASTS,
+            Id::Updates => &crate::update::MODE_NAMES,
+            Id::Update => &crate::update::STATE_NAMES,
             Id::Sound | Id::Hud | Id::GameHud | Id::Sticks | Id::Perf | Id::StickArm | Id::Strike | Id::Targets => ONOFF,
             Id::Race | Id::NextTarget | Id::Fly | Id::Drone(_) | Id::Volume | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio => return None,
         })
@@ -97,8 +103,8 @@ impl Item {
             Id::Sound | Id::Hud | Id::GameHud | Id::Sticks | Id::Perf | Id::StickArm | Id::Strike | Id::Targets => Kind::Toggle,
             Id::Volume => Kind::Slider,
             Id::Drone(_) => Kind::Pick,
-            Id::Fly | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio | Id::Race | Id::NextTarget => Kind::Action,
-            Id::Arena | Id::Laps | Id::Blast | Id::Mode | Id::Air | Id::Camera | Id::Start => Kind::Choice,
+            Id::Fly | Id::SaveHere | Id::Waypoint | Id::ClearStart | Id::Radio | Id::Race | Id::NextTarget | Id::Update => Kind::Action,
+            Id::Arena | Id::Laps | Id::Blast | Id::Mode | Id::Air | Id::Camera | Id::Start | Id::Updates => Kind::Choice,
         }
     }
 
@@ -146,6 +152,13 @@ impl Item {
             Id::Strike => "The drone carries a charge. Live 1 s after arming and 10 m from the start, it goes off on impact.",
             Id::Blast => "How big the explosion is.",
             Id::Targets => "Marks a real vehicle on the road. Come within 7 m of it to score a hit.",
+            Id::Updates => "At the start of the game: tell you about a new version, install it by itself, or never look.",
+            Id::Update => match self.value {
+                3 => "A new version is ready to install. Your settings and calibration stay.",
+                5 => "The new version starts the next time you start the game.",
+                6 => "It did not work, your version is unchanged. The reason is in fpvi.log.",
+                _ => "Look for a new version on GitHub now.",
+            },
             Id::NextTarget => "Pick another vehicle.",
             Id::Radio => "Find your radio's axes and switches (not while flying).",
         }
@@ -195,8 +208,10 @@ impl Menu {
             (TAB_OPTIONS, Id::Perf, "Performance info"),
             (TAB_OPTIONS, Id::Sound, "Motor sound"),
             (TAB_OPTIONS, Id::Volume, "Volume"),
-            (TAB_RADIO, Id::StickArm, "Arm with sticks"),
-            (TAB_RADIO, Id::Radio, "Radio setup"),
+            (TAB_SETUP, Id::Radio, "Radio setup"),
+            (TAB_SETUP, Id::StickArm, "Arm with sticks"),
+            (TAB_SETUP, Id::Updates, "New versions"),
+            (TAB_SETUP, Id::Update, concat!("FPVI ", env!("CARGO_PKG_VERSION"))),
         ]);
         Menu { items: rows.iter().map(|&(tab, id, label)| Item { id, label, value: values(id), tab }).collect(), tab: TAB_FLY, sel: 0 }
     }
@@ -369,8 +384,8 @@ mod tests {
         assert_eq!(m.current().id, Id::Race);
         m.tab_by(-2);
         m.tab_by(-1);
-        assert_eq!(m.tab, TAB_RADIO); // wrapped back past the first tab
-        assert_eq!(m.current().id, Id::StickArm);
+        assert_eq!(m.tab, TAB_SETUP); // wrapped back past the first tab
+        assert_eq!(m.current().id, Id::Radio);
         m.tab_by(1);
         assert_eq!(m.tab, 0);
     }

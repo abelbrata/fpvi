@@ -505,6 +505,7 @@ impl Game {
     pub fn shut_down(&self, h: &Hook) {
         self.recover(h);
         input::stop_radio();
+        crate::update::stop();
         if let Some(p) = self.preview.grab().take() {
             p.textures.into_iter().flatten().for_each(|t| h.release_texture(t));
         }
@@ -886,6 +887,8 @@ impl Game {
             menu::Id::Sticks => settings::STICKS.load(Ordering::Relaxed) as i32,
             menu::Id::StickArm => settings::STICK_ARM.load(Ordering::Relaxed) as i32,
             menu::Id::Radio | menu::Id::NextTarget => 0,
+            menu::Id::Updates => settings::UPDATE.load(Ordering::Relaxed),
+            menu::Id::Update => crate::update::state(),
             menu::Id::Race => racing,
             menu::Id::Arena => settings::ARENA.load(Ordering::Relaxed),
             menu::Id::Laps => settings::LAPS.load(Ordering::Relaxed),
@@ -1066,6 +1069,7 @@ impl Game {
             let flying = self.flying();
             m.set(menu::Id::Fly, flying as i32);
             m.set(menu::Id::Race, self.racing() as i32);
+            m.set(menu::Id::Update, crate::update::state());
             let texture = if m.shows_drone() { self.draw_preview(h, m.shown_drone(), live.as_ref()) } else { None };
             screens::draw_menu(&Ui::new(h), m, flying, live.as_ref(), &screens::DroneView { texture, best: (m.tab == menu::TAB_RACE).then(|| self.best_of(m.value(menu::Id::Arena))).flatten() });
             if let Some([x, y]) = pointer.filter(|_| !ui::system_cursor()) {
@@ -1103,6 +1107,7 @@ impl Game {
                     }
                 }
                 menu::Id::NextTarget => self.next_target(),
+                menu::Id::Update => crate::update::pressed(),
                 menu::Id::SaveHere => self.set_start_here(h),
                 menu::Id::Waypoint => {
                     self.start_at_waypoint(h);
@@ -1222,7 +1227,8 @@ impl Game {
             menu::Id::Targets => settings::TARGETS.store(v != 0, Relaxed),
             menu::Id::Perf => settings::PERF.store(v != 0, Relaxed),
             menu::Id::GameHud => settings::HIDE_GAME_HUD.store(v != 0, Relaxed),
-            menu::Id::Race | menu::Id::NextTarget | menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
+            menu::Id::Updates => settings::UPDATE.store(v, Relaxed),
+            menu::Id::Update | menu::Id::Race | menu::Id::NextTarget | menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
         }
         None
     }
@@ -1244,6 +1250,7 @@ impl Game {
             ("strike.enabled".to_string(), onoff(settings::STRIKE.load(Relaxed))),
             ("strike.blast".to_string(), crate::strike::BLASTS[settings::BLAST.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
             ("strike.targets".to_string(), onoff(settings::TARGETS.load(Relaxed))),
+            ("update.mode".to_string(), crate::update::MODES[settings::UPDATE.load(Relaxed).clamp(0, 2) as usize].to_string()),
             ("view.sticks".to_string(), onoff(settings::STICKS.load(Relaxed))),
             ("audio.enabled".to_string(), onoff(settings::AUDIO.load(Relaxed))),
             ("audio.volume".to_string(), format!("{:.1}", settings::volume())),
@@ -1267,6 +1274,12 @@ impl Game {
         let mut actions = input::take_actions();
         if actions != 0 {
             log!("keys: actions {actions:#06x}, flying {}, menu {}, wizard {}", self.flying(), MENU.load(Ordering::Relaxed), WIZARD.load(Ordering::Relaxed));
+        }
+        // Not over the loading screen, where nobody would see it.
+        if crate::update::has_news() && nat::player_ped(h).valid() {
+            if let Some(s) = crate::update::news() {
+                h.notify(&s);
+            }
         }
         if actions & ACT_MENU != 0 && !WIZARD.load(Ordering::Relaxed) {
             self.toggle_menu(h);

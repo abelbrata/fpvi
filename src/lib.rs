@@ -28,3 +28,4 @@ pub mod settings;
 pub mod spawn;
 pub mod strike;
 pub mod ui;
+pub mod update;

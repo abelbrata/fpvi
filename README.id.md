@@ -35,6 +35,7 @@
 - [Kamikaze](#kamikaze)
 - [Titik start dan reset](#titik-start-dan-reset)
 - [Performa](#performa)
+- [Pembaruan](#pembaruan)
 - [Masalah umum](#masalah-umum)
 - [Keterbatasan](#keterbatasan)
 - [Build dari source](#build-dari-source)
@@ -64,7 +65,7 @@
 - **Balapan** di sembilan arena dengan gerbang, putaran, dan rekor waktu yang tersimpan.
 - **Mode kamikaze:** drone bermuatan peledak, sasaran yang ditandai, dan ledakan sungguhan dari game.
 - **Tampilan bersih:** tekan **H** saat terbang untuk menyembunyikan HUD drone. Minimap dan HUD bawaan game juga bisa disembunyikan.
-- **Menu bertab** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, RADIO). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
+- **Menu bertab** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, SETUP). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
 - **Arm dengan stik** (throttle bawah, yaw kanan, pitch bawah, roll kiri), atau dengan switch.
 - **Titik start sendiri:** simpan posisi mana pun, atau pakai waypoint di peta game.
 - **Suara motor** dari RPM tiap motor, **HUD** (status, baterai, kecepatan, ketinggian, stik, switch), dan tiga kamera: FPV, chase, line of sight.
@@ -188,7 +189,7 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 | **RACE** | Mulai atau berhenti, arena, jumlah putaran, peta lintasan, dan rekor Anda |
 | **KAMIKAZE** | Kamikaze mode, Blast, Mark a target, Another target |
 | **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
-| **RADIO** | Arm with sticks, Radio setup |
+| **SETUP** | Radio setup, Arm with sticks, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
 
 **Mouse:** arahkan untuk memilih, klik untuk mengubah, geser bar volume, klik kanan untuk nilai sebelumnya. Selama menu terbuka, mouse dan
 keyboard tidak masuk ke game, kamera diam, dan drone yang sedang terbang di-pause. Dunia gamenya sendiri tetap berjalan.
@@ -263,6 +264,23 @@ Kalau terasa berat, pakai menu **F10 milik VODKA** (langsung saat bermain): **Up
 resolusi render internal, dan di sana juga ada jarak detail objek serta kepadatan pejalan kaki dan lalu lintas. Matikan juga frame generation
 (DLSS) saat terbang karena menambah latensi input.
 
+## Pembaruan
+
+Saat game dimulai, FPVI mengecek halaman Releases di repo ini dan memberi tahu kalau ada versi baru.
+Buka menu, pindah ke **SETUP**, lalu tekan **Install** di baris terakhir. Versi baru berjalan saat game dimulai berikutnya.
+Pengaturan, kalibrasi, dan rekor Anda tetap ada.
+
+**New versions** di tab yang sama (`update.mode` di `fpvi.ini`) mengatur perilakunya:
+
+| Pilihan | |
+|---|---|
+| Tell me (`ask`) | Bawaan: Anda diberi tahu, tidak ada yang dipasang sebelum Anda menyetujuinya |
+| Automatic (`auto`) | Versi baru diunduh dan dipasang sendiri |
+| Off (`off`) | FPVI tidak online kecuali Anda menekan **Check** |
+
+Berkas diambil lewat HTTPS dari GitHub dan dicocokkan dengan SHA-256 di rilis. Kalau ada yang salah, versi Anda tidak berubah.
+Pengecekan ini hanya permintaan web biasa yang memuat nama dan versi FPVI.
+
 ## Masalah umum
 
 | Gejala | Yang dicek |
@@ -304,7 +322,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 98 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 101 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio
