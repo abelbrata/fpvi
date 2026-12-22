@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPVI: FPV drones for the GTA VI port</title>
+<meta name="description" content="Fly FPV drones in the GTA VI port with your own radio and real Betaflight firmware. Seven drones, nine race arenas and a kamikaze mode.">
+<meta property="og:title" content="FPVI: FPV drones for the GTA VI port">
+<meta property="og:description" content="Your radio, real Betaflight, seven drones, nine race arenas and a kamikaze mode.">
+<meta property="og:image" content="https://abelbrata.github.io/fpvi/media/banner.webp">
+<meta name="theme-color" content="#0b0f14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cg fill='none' stroke='%232ee6c8' stroke-width='2.5'%3E%3Cpath d='M9 9l14 14M23 9L9 23'/%3E%3Ccircle cx='9' cy='9' r='4'/%3E%3Ccircle cx='23' cy='9' r='4'/%3E%3Ccircle cx='9' cy='23' r='4'/%3E%3Ccircle cx='23' cy='23' r='4'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#121a22;--line:#24313d;--text:#e8eef2;--dim:#9fb0bc;--teal:#2ee6c8;--pink:#ff5fb8;--red:#ff6259}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3,.btn,nav{font-family:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",sans-serif}
+h1{font-size:clamp(2rem,5.2vw,3.5rem);line-height:1.08;margin:0 0 18px;font-weight:600;text-wrap:balance}
+h2{font-size:clamp(1.6rem,3.4vw,2.3rem);line-height:1.15;margin:0 0 14px;font-weight:600;text-wrap:balance}
+h3{font-size:1.12rem;margin:0;font-weight:600}
+p{margin:0 0 14px;max-width:62ch}
+a{color:var(--teal)}
+img{display:block;width:100%;height:auto}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+nav{position:sticky;top:0;z-index:2;background:#0b0f14f2;border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px 24px;align-items:center;min-height:56px;overflow-x:auto}
+nav a{color:var(--dim);text-decoration:none;white-space:nowrap;padding:10px 0}
+nav a:hover{color:var(--text)}
+nav .name{color:var(--text);font-size:1.25rem;margin-right:auto}
+.intro{padding:44px 0 72px}
+.lead{font-size:1.2rem;color:var(--dim)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:26px 0 14px}
+.btn{display:inline-block;padding:13px 24px;border-radius:999px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-size:1.05rem}
+.btn:hover{border-color:var(--teal)}
+.btn.main{background:var(--teal);border-color:var(--teal);color:#04211c}
+.btn.main:hover{background:#6ff2dc}
+.small{color:var(--dim);font-size:.93rem}
+section{padding:72px 0;border-top:1px solid var(--line)}
+.split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
+.split.flip>:first-child{order:2}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+ul.points{padding-left:1.1em;margin:0}
+ul.points li{margin:0 0 9px}
+ul.points li::marker{color:var(--teal)}
+.arenas{list-style:none;padding:0;margin:34px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:36px 30px}
+.arenas svg{display:block;width:100%;background:var(--panel);border-radius:10px;margin-bottom:14px}
+.arenas polygon,.arenas polyline{fill:none;stroke:var(--teal);stroke-width:2;stroke-linejoin:round;opacity:.75}
+.arenas circle{fill:var(--text)}
+.arenas .go{fill:var(--pink)}
+.arenas p{margin:4px 0 0;color:var(--dim);font-size:.96rem}
+.arenas .meta{color:var(--text);font-size:.9rem;margin:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin:20px 0}
+th,td{text-align:left;padding:11px 18px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:500}
+kbd{font:600 .88em Consolas,monospace;background:var(--panel);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:2px 7px;white-space:nowrap}
+code,pre{font-family:Consolas,monospace;font-size:.92em}
+pre{background:var(--panel);border-radius:10px;padding:16px 18px;overflow-x:auto;margin:10px 0 16px;line-height:1.5}
+ol.steps{padding-left:1.4em}
+ol.steps>li{margin-bottom:22px;padding-left:8px}
+ol.steps>li::marker{color:var(--teal);font-weight:700}
+.end{padding-bottom:84px}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--dim);font-size:.92rem}
+footer p{max-width:90ch}
+@media(max-width:820px){.split,.split.flip{grid-template-columns:1fr;gap:28px}.split.flip>:first-child{order:0}section{padding:54px 0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="Main"><div class="wrap">
+  <a class="name" href="#top">FPVI</a>
+  <a href="#fly">Flying</a><a href="#race">Racing</a><a href="#kamikaze">Kamikaze</a><a href="#keys">Keys</a><a href="#install">Install</a>
+  <a href="https://github.com/abelbrata/fpvi">GitHub</a>
+</div></nav>
+
+<main id="top">
+<div class="hero"><img src="media/banner.webp" width="2000" height="667" alt="Illustration: an FPV drone flying low over a beachfront street at sunset"></div>
+<div class="wrap intro">
+  <h1>Fly FPV over Vice City with your own radio</h1>
+  <p class="lead">FPVI puts a drone running real Betaflight firmware into the GTA VI port. Plug in the transmitter or DJI remote you fly with, and it handles like a quad.</p>
+  <div class="cta">
+    <a class="btn main" href="https://github.com/abelbrata/fpvi/releases/latest">Download</a>
+    <a class="btn" href="#install">How to install</a>
+    <a class="btn" href="https://github.com/abelbrata/fpvi#readme">Read the manual</a>
+  </div>
+  <p class="small">Free and open source. Windows, game build 1.0.2.1, loaded by ViceHook 0.27.1. Racing and kamikaze need version 1.2.0 or later.</p>
+</div>
+
+<section id="fly"><div class="wrap split">
+  <div>
+    <h2>Betaflight does the flying</h2>
+    <ul class="points">
+      <li>Acro, horizon and angle, air mode and turtle mode, all from the firmware</li>
+      <li>Connect Betaflight Configurator while you fly to tune rates and PIDs</li>
+      <li>EdgeTX and OpenTX radios, and DJI remotes that Windows sees as a joystick</li>
+      <li>A setup wizard in the game finds your sticks and switches</li>
+      <li>No radio? The keyboard works too</li>
+    </ul>
+  </div>
+  <div class="shot"><img loading="lazy" src="media/ui-hud.webp" width="1920" height="1080" alt="The flight HUD with sticks, switches, battery, speed and altitude"></div>
+</div></section>
+
+<section><div class="wrap split flip">
+  <div class="shot"><img loading="lazy" src="media/ui-drone.webp" width="1600" height="800" alt="The DRONE tab with a 3D preview of the 5 inch freestyle quad"></div>
+  <div>
+    <h2>Seven drones, whoop to racer</h2>
+    <p>From a 65 mm Tinywhoop to 5 inch freestyle and racing quads. Each has its own weight, motors, props and battery.</p>
+    <p>The preview in the menu moves with your sticks, so you can check every channel before you take off.</p>
+  </div>
+</div></section>
+
+<section id="race"><div class="wrap">
+  <h2>Nine arenas to race in</h2>
+  <p>Pick one in the menu. FPVI loads the map there, places the gates and puts you on the start line. The clock starts at the first gate, and your best laps are saved.</p>
+  <ul class="arenas">
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Ocean Beach, 12 gates"><polygon points="111,16 109,30 108,42 107,54 105,74 106,106 114,124 128,120 134,99 135,71 133,43 125,18"/><circle cx="111" cy="16" r="5" class="go"/><circle cx="109" cy="30" r="2.6"/><circle cx="108" cy="42" r="2.6"/><circle cx="107" cy="54" r="2.6"/><circle cx="105" cy="74" r="2.6"/><circle cx="106" cy="106" r="2.6"/><circle cx="114" cy="124" r="2.6"/><circle cx="128" cy="120" r="2.6"/><circle cx="134" cy="99" r="2.6"/><circle cx="135" cy="71" r="2.6"/><circle cx="133" cy="43" r="2.6"/><circle cx="125" cy="18" r="2.6"/></svg>
+        <h3>Ocean Beach</h3>
+        <p class="meta">Beach, 12 gates</p>
+        <p>Low and fast along the sand, a turn over the water&#x27;s edge, and back up the beach.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Capri Gazebo, 17 gates"><polygon points="106,77 83,100 91,120 127,124 158,111 173,81 168,46 146,21 112,16 79,30 65,56 92,64 129,76 165,90 175,75 160,44 135,56"/><circle cx="106" cy="77" r="5" class="go"/><circle cx="83" cy="100" r="2.6"/><circle cx="91" cy="120" r="2.6"/><circle cx="127" cy="124" r="2.6"/><circle cx="158" cy="111" r="2.6"/><circle cx="173" cy="81" r="2.6"/><circle cx="168" cy="46" r="2.6"/><circle cx="146" cy="21" r="2.6"/><circle cx="112" cy="16" r="2.6"/><circle cx="79" cy="30" r="2.6"/><circle cx="65" cy="56" r="2.6"/><circle cx="92" cy="64" r="2.6"/><circle cx="129" cy="76" r="2.6"/><circle cx="165" cy="90" r="2.6"/><circle cx="175" cy="75" r="2.6"/><circle cx="160" cy="44" r="2.6"/><circle cx="135" cy="56" r="2.6"/></svg>
+        <h3>Capri Gazebo</h3>
+        <p class="meta">Town, 17 gates</p>
+        <p>A tight figure around the gazebo in Capri. Made for small drones. Course by WozFPV.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Tequesta Tower Dive, 12 gates"><polyline points="120,36 160,30 174,70 160,110 120,124 80,110 66,70 80,30 120,16 160,30 174,70 160,110"/><circle cx="120" cy="36" r="5" class="go"/><circle cx="160" cy="30" r="2.6"/><circle cx="174" cy="70" r="2.6"/><circle cx="160" cy="110" r="2.6"/><circle cx="120" cy="124" r="2.6"/><circle cx="80" cy="110" r="2.6"/><circle cx="66" cy="70" r="2.6"/><circle cx="80" cy="30" r="2.6"/><circle cx="120" cy="16" r="2.6"/><circle cx="160" cy="30" r="2.6"/><circle cx="174" cy="70" r="2.6"/><circle cx="160" cy="110" r="2.6"/></svg>
+        <h3>Tequesta Tower Dive</h3>
+        <p class="meta">City, 12 gates</p>
+        <p>Off the roof of a skyscraper and down around it in a spiral. One run, no laps.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of West Kalaga, 12 gates"><polygon points="120,16 147,22 168,41 162,66 174,91 157,116 130,109 105,124 78,110 85,84 66,60 89,31"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="147" cy="22" r="2.6"/><circle cx="168" cy="41" r="2.6"/><circle cx="162" cy="66" r="2.6"/><circle cx="174" cy="91" r="2.6"/><circle cx="157" cy="116" r="2.6"/><circle cx="130" cy="109" r="2.6"/><circle cx="105" cy="124" r="2.6"/><circle cx="78" cy="110" r="2.6"/><circle cx="85" cy="84" r="2.6"/><circle cx="66" cy="60" r="2.6"/><circle cx="89" cy="31" r="2.6"/></svg>
+        <h3>West Kalaga</h3>
+        <p class="meta">Mountain, 12 gates</p>
+        <p>Up and over the slopes in the north west. The gates follow the ground.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Grassrivers, 11 gates"><polygon points="122,16 150,23 171,46 159,73 172,102 145,124 115,110 85,124 68,94 90,70 81,36"/><circle cx="122" cy="16" r="5" class="go"/><circle cx="150" cy="23" r="2.6"/><circle cx="171" cy="46" r="2.6"/><circle cx="159" cy="73" r="2.6"/><circle cx="172" cy="102" r="2.6"/><circle cx="145" cy="124" r="2.6"/><circle cx="115" cy="110" r="2.6"/><circle cx="85" cy="124" r="2.6"/><circle cx="68" cy="94" r="2.6"/><circle cx="90" cy="70" r="2.6"/><circle cx="81" cy="36" r="2.6"/></svg>
+        <h3>Grassrivers</h3>
+        <p class="meta">Wetland, 11 gates</p>
+        <p>Flat out over the water and the reeds. Long legs, low gates.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Vice City Airport, 9 gates"><polygon points="16,51 67,38 125,44 182,35 224,64 195,99 138,89 80,105 29,96"/><circle cx="16" cy="51" r="5" class="go"/><circle cx="67" cy="38" r="2.6"/><circle cx="125" cy="44" r="2.6"/><circle cx="182" cy="35" r="2.6"/><circle cx="224" cy="64" r="2.6"/><circle cx="195" cy="99" r="2.6"/><circle cx="138" cy="89" r="2.6"/><circle cx="80" cy="105" r="2.6"/><circle cx="29" cy="96" r="2.6"/></svg>
+        <h3>Vice City Airport</h3>
+        <p class="meta">Speed, 9 gates</p>
+        <p>Wide open ground by the runways. The place to find out how fast your drone goes.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Key Lento, 10 gates"><polygon points="120,16 151,23 175,50 178,88 154,117 120,102 91,124 62,98 79,69 77,35"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="151" cy="23" r="2.6"/><circle cx="175" cy="50" r="2.6"/><circle cx="178" cy="88" r="2.6"/><circle cx="154" cy="117" r="2.6"/><circle cx="120" cy="102" r="2.6"/><circle cx="91" cy="124" r="2.6"/><circle cx="62" cy="98" r="2.6"/><circle cx="79" cy="69" r="2.6"/><circle cx="77" cy="35" r="2.6"/></svg>
+        <h3>Key Lento</h3>
+        <p class="meta">Island, 10 gates</p>
+        <p>Around a key in the far south, half over land and half over the sea.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Port Gellhorn, 11 gates"><polygon points="122,16 151,25 169,51 155,79 172,108 139,124 108,103 78,115 68,82 94,58 87,28"/><circle cx="122" cy="16" r="5" class="go"/><circle cx="151" cy="25" r="2.6"/><circle cx="169" cy="51" r="2.6"/><circle cx="155" cy="79" r="2.6"/><circle cx="172" cy="108" r="2.6"/><circle cx="139" cy="124" r="2.6"/><circle cx="108" cy="103" r="2.6"/><circle cx="78" cy="115" r="2.6"/><circle cx="68" cy="82" r="2.6"/><circle cx="94" cy="58" r="2.6"/><circle cx="87" cy="28" r="2.6"/></svg>
+        <h3>Port Gellhorn</h3>
+        <p class="meta">Town, 11 gates</p>
+        <p>Over the streets and roofs of the old port town.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Around me, 8 gates"><polygon points="120,16 164,22 190,67 164,118 120,105 76,124 50,73 82,35"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="164" cy="22" r="2.6"/><circle cx="190" cy="67" r="2.6"/><circle cx="164" cy="118" r="2.6"/><circle cx="120" cy="105" r="2.6"/><circle cx="76" cy="124" r="2.6"/><circle cx="50" cy="73" r="2.6"/><circle cx="82" cy="35" r="2.6"/></svg>
+        <h3>Around me</h3>
+        <p class="meta">Anywhere, 8 gates</p>
+        <p>A round course set up where your character stands. Works in any open place.</p>
+      </li>
+  </ul>
+  <div class="shot"><img loading="lazy" src="media/ui-race-hud.webp" width="1920" height="1080" alt="Racing: the next gate as a pink ring, with lap time, last lap and best lap"></div>
+</div></section>
+
+<section id="kamikaze"><div class="wrap split">
+  <div>
+    <h2>Kamikaze mode</h2>
+    <p>The drone carries a charge. It goes live 10 m from the start, and then the first hard hit sets it off. So does <kbd>X</kbd> or a switch on your radio.</p>
+    <ul class="points">
+      <li>A vehicle nearby is marked as the target, with its distance</li>
+      <li>Three blast sizes, using the game's own explosions</li>
+      <li>You see the blast from outside, then a new drone is ready</li>
+    </ul>
+  </div>
+  <div class="shot"><img loading="lazy" src="media/ui-kamikaze-hud.webp" width="1920" height="1080" alt="Kamikaze: charge live, with a red frame around the target"></div>
+</div></section>
+
+<section id="keys"><div class="wrap">
+  <h2>Keys</h2>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Key</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+    <tr><td><kbd>Ctrl+Alt+D</kbd></td><td>Open or close the menu. In flight <kbd>M</kbd> does the same</td></tr>
+    <tr><td><kbd>Ctrl+Alt+F</kbd></td><td>Take off, or land and go back to your character. In flight <kbd>L</kbd> lands too</td></tr>
+    <tr><td><kbd>Ctrl+Alt+R</kbd></td><td>Back to the start with a repaired drone. A race starts over</td></tr>
+    <tr><td><kbd>Ctrl+Alt+S</kbd></td><td>Save this place as the start point</td></tr>
+    <tr><td><kbd>Ctrl+Alt+C</kbd></td><td>Set up your radio, on foot</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Reset. In a race: back to the last gate</td></tr>
+    <tr><td><kbd>C</kbd> <kbd>H</kbd></td><td>Switch camera, hide the HUD</td></tr>
+    <tr><td><kbd>X</kbd></td><td>Set off the charge in kamikaze mode</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small">The single keys work while flying. You can change all of them in <code>fpvi.ini</code>.</p>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <ol class="steps">
+    <li>Close the game and open your runner's <code>mods</code> folder. For VODKA from its installer:
+<pre>%LOCALAPPDATA%\vodka\mods</pre></li>
+    <li>If <code>ViceHook.dll</code> is not there yet, get <a href="https://github.com/0x000NULL/vicehook/releases/tag/v0.27.1">ViceHook 0.27.1</a> and copy only <code>ViceHook.dll</code> into the folder.</li>
+    <li>Download the <a href="https://github.com/abelbrata/fpvi/releases/latest">FPVI zip</a> and copy what is inside its <code>mods</code> folder into yours:
+<pre>mods\
+  ViceHook.dll
+  FPVI.asi
+  FPVI\
+    libfpv.dll</pre></li>
+    <li>Plug in your radio, start the game and load your save. Press <kbd>Ctrl+Alt+C</kbd> to set up the radio.</li>
+    <li>Press <kbd>Ctrl+Alt+F</kbd> to fly. Arm with your switch, or hold throttle down, yaw right, pitch down and roll left for a second.</li>
+  </ol>
+  <p>To remove it, delete <code>FPVI.asi</code> and the <code>FPVI</code> folder. The game's own files are never changed.</p>
+</div></section>
+
+<section class="end"><div class="wrap">
+  <h2>Something not working?</h2>
+  <p>The manual has a troubleshooting table. If that does not help, open an issue and attach <code>mods\FPVI\fpvi.log</code>.</p>
+  <div class="cta">
+    <a class="btn main" href="https://github.com/abelbrata/fpvi/releases/latest">Download</a>
+    <a class="btn" href="https://github.com/abelbrata/fpvi#troubleshooting">Troubleshooting</a>
+    <a class="btn" href="https://github.com/abelbrata/fpvi/issues">Report a problem</a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>Built on <a href="https://github.com/hammerill/libfpv">libfpv</a> by hammerill and bwcon, <a href="https://github.com/betaflight/betaflight">Betaflight</a> and <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> by Ethan Aldrich. The race gates and arena places come from <a href="https://github.com/bwcon/vice-city-fpv">Vice City FPV</a> by bwcon, with courses by WozFPV. <a href="https://github.com/abelbrata/fpvi/blob/main/THIRD_PARTY.md">All credits</a>.</p>
+  <p>The banner is an AI-made illustration. The menu and HUD pictures are drawn by the mod's own code with sample data, not captured in the game.</p>
+  <p>GPL-3.0-or-later. A community project, not affiliated with the makers of the game.</p>
+</div></footer>
+</body>
+</html>

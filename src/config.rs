@@ -22,6 +22,9 @@ key.respawn = r               # same as key.reset
 key.move    = y               # move the player to the drone and stop
 key.props   = p               # new propellers
 key.hud     = h               # hide / show the HUD for a clean picture
+key.flymenu = m               # the menu, without Ctrl+Alt
+key.land    = l               # land and go back to the player, without Ctrl+Alt
+key.detonate = x              # kamikaze mode: set off the charge (also the AUX3 switch)
 
 # ---- radio (USB joystick mode) ---------------------------------------------------------------
 # device: joystick number (0-15) or auto (first one with 4+ axes)
@@ -63,6 +66,14 @@ drone.type     = freestyler-5
 flight.mode    = acro         # acro, angle, horizon, radio (your AUX2 switch) or auto
 flight.airmode = on           # on, off, radio (your AUX5 switch) or auto
 
+# ---- racing and kamikaze ----------------------------------------------------------------------
+# All of these are in the menu (Ctrl+Alt+D).
+race.arena     = beach        # beach, capri, tower, kalaga, swamp, airport, keys, gellhorn or here
+race.laps      = 3            # 1, 2, 3, 5 or 10
+strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
+strike.blast   = medium       # small, medium or large
+strike.targets = 1            # mark a vehicle to hit
+
 # ---- start point ----------------------------------------------------------------------------
 # Where the drone starts and returns to on reset. Easiest from the menu (Ctrl+Alt+D) or Ctrl+Alt+S.
 spawn.mode     = player       # player (2 m in front of you) or saved
@@ -88,6 +99,9 @@ pub struct Config {
     pub key_move: Combo,
     pub key_props: Combo,
     pub key_hud: Combo,
+    pub key_flymenu: Combo,
+    pub key_land: Combo,
+    pub key_detonate: Combo,
     pub device: Option<u32>,
     pub sources: [Source; CHANNELS],
     pub cal: [AxisCfg; AXES],
@@ -108,6 +122,13 @@ pub struct Config {
     pub flight_air: Option<i32>,
     pub perf: bool,
     pub spawn: Spawn,
+    /// Index into `race::ARENAS`, and into `race::LAPS`.
+    pub arena: usize,
+    pub laps: usize,
+    pub strike: bool,
+    /// Index into `strike::BLASTS`.
+    pub blast: usize,
+    pub targets: bool,
 }
 
 impl Default for Config {
@@ -124,6 +145,9 @@ impl Default for Config {
             key_move: k("y"),
             key_props: k("p"),
             key_hud: k("h"),
+            key_flymenu: k("m"),
+            key_land: k("l"),
+            key_detonate: k("x"),
             device: None,
             sources: default_sources(),
             cal: [AxisCfg::default(); AXES],
@@ -141,6 +165,11 @@ impl Default for Config {
             flight_air: Some(2),
             perf: false,
             spawn: Spawn::default(),
+            arena: 0,
+            laps: 2,
+            strike: false,
+            blast: 1,
+            targets: true,
         }
     }
 }
@@ -180,6 +209,9 @@ impl Config {
         combo("key.move", &mut c.key_move, &mut bad);
         combo("key.props", &mut c.key_props, &mut bad);
         combo("key.hud", &mut c.key_hud, &mut bad);
+        combo("key.flymenu", &mut c.key_flymenu, &mut bad);
+        combo("key.land", &mut c.key_land, &mut bad);
+        combo("key.detonate", &mut c.key_detonate, &mut bad);
 
         if let Some(v) = kv.get("radio.device") {
             c.device = v.parse().ok();
@@ -216,6 +248,23 @@ impl Config {
                 Some(i) => c.drone = i,
                 None => bad.push(format!("drone.type = {v}")),
             }
+        }
+        let mut pick = |key: &str, slot: &mut usize, find: &dyn Fn(&str) -> Option<usize>| {
+            if let Some(v) = kv.get(key) {
+                match find(v) {
+                    Some(i) => *slot = i,
+                    None => bad.push(format!("{key} = {v}")),
+                }
+            }
+        };
+        pick("race.arena", &mut c.arena, &crate::race::index_of);
+        pick("race.laps", &mut c.laps, &|v| crate::race::LAP_NAMES.iter().position(|l| *l == v));
+        pick("strike.blast", &mut c.blast, &|v| crate::strike::BLASTS.iter().position(|b| b.eq_ignore_ascii_case(v)));
+        if let Some(v) = kv.get("strike.enabled") {
+            c.strike = v != "0";
+        }
+        if let Some(v) = kv.get("strike.targets") {
+            c.targets = v != "0";
         }
         if let Some(v) = kv.get("view.near_clip").and_then(|v| v.parse::<f32>().ok()) {
             c.near_clip = v.clamp(0.01, 1.0);
@@ -329,6 +378,8 @@ mod tests {
         assert_eq!((c.flight_mode, c.flight_air), (Some(1), Some(2))); // acro, air mode on
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);
+        assert_eq!((c.arena, c.laps, c.blast, c.strike, c.targets), (d.arena, d.laps, d.blast, false, true));
+        assert_eq!((c.key_flymenu, c.key_land, c.key_detonate), (d.key_flymenu, d.key_land, d.key_detonate));
     }
 
     #[test]

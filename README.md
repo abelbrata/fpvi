@@ -9,8 +9,10 @@
   Written in Rust, loaded through ViceHook.
 </p>
 
+<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Website</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a></p>
+
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-2ee6c8">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.0-2ee6c8">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0-blue">
   <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
@@ -29,6 +31,8 @@
 - [Keys](#keys)
 - [Menu](#menu)
 - [Drones](#drones)
+- [Racing](#racing)
+- [Kamikaze](#kamikaze)
 - [Start and reset point](#start-and-reset-point)
 - [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
@@ -39,10 +43,12 @@
 ## Preview
 
 <p align="center">
+  <img src="docs/media/ui-race.webp" alt="RACE tab" width="49%">
+  <img src="docs/media/ui-kamikaze.webp" alt="KAMIKAZE tab" width="49%">
   <img src="docs/media/ui-drone.webp" alt="DRONE tab" width="49%">
   <img src="docs/media/ui-fly.webp" alt="FLY tab" width="49%">
-  <img src="docs/media/ui-view.webp" alt="VIEW tab" width="49%">
-  <img src="docs/media/ui-hud.webp" alt="Flight HUD" width="49%">
+  <img src="docs/media/ui-race-hud.webp" alt="Racing" width="49%">
+  <img src="docs/media/ui-kamikaze-hud.webp" alt="Kamikaze" width="49%">
 </p>
 <p align="center"><sub>Rendered from the mod's own UI code with sample data. These are not in-game screenshots.</sub></p>
 
@@ -54,8 +60,10 @@
 - **In-game calibration wizard** with live sticks, axes, buttons and switches. Pick the controller with Tab.
 - **Seven drones,** from a 65 mm Tinywhoop to 5 inch freestyle and racing quads, each with its own weight, motors, props and battery.
 - **A 3D preview in the menu** that tilts, turns and climbs with your sticks, so you can see that every channel is right before you fly.
+- **Racing** in nine arenas with gates, laps and saved best times.
+- **Kamikaze mode:** a drone with a charge, a marked target and a real explosion.
 - **A clean picture:** press **H** in flight to hide the drone HUD. The game's own minimap and HUD can go away too.
-- **Tabbed menu** (FLY, DRONE, VIEW, AUDIO, RADIO). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
+- **Tabbed menu** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, RADIO). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
 - **Arm with sticks** (throttle down, yaw right, pitch down, roll left) or with a switch.
 - **Your own start point:** save any position, or use the waypoint you set on the game map.
 - **Motor sound** from each motor's RPM, a **HUD** (status, battery, speed, altitude, sticks, switches) and three cameras: FPV, chase and line of sight.
@@ -73,10 +81,11 @@
 
 ## Installation
 
-These steps use your runner's `mods` folder. For **VODKA** it is:
+These steps use your runner's `mods` folder. For **VODKA** it is the one next to the `vodka` program your launcher starts:
 
 ```
-%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods
+%LOCALAPPDATA%\vodka\mods                                              VODKA from its installer
+%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods     VODKA built by AmericasLauncher
 ```
 
 The folder already exists if you have installed other mods (for example `worldsmith.dll`). For another runner, use the `mods` folder
@@ -143,11 +152,14 @@ Notes:
 |---|---|---|
 | **Ctrl+Alt+F** | Launch the drone, or land and go back to the player | always |
 | **Ctrl+Alt+D** | Open or close the menu | always |
-| **Ctrl+Alt+R** | Put the drone back at the start point, repaired | always |
+| **Ctrl+Alt+R** | Put the drone back at the start point, repaired. A race starts over | always |
 | **Ctrl+Alt+S** | Make the player's position (or the drone's, while flying) the start point | always |
 | **Ctrl+Alt+C** | Radio setup wizard | when not flying |
+| **M** | Open or close the menu | while flying |
+| **L** | Land and go back to the player | while flying |
 | **C** | Switch camera: FPV, chase, line of sight | while flying |
-| **R** | Same as Ctrl+Alt+R | while flying |
+| **R** | Back to the start point. In a race: back to the last gate, the clock keeps running | while flying |
+| **X** | Set off the charge | in kamikaze mode |
 | **Y** | Move the player to the drone and stop flying | while flying |
 | **P** | New propellers | while flying |
 | **H** | Hide or show the drone HUD | while flying |
@@ -172,11 +184,15 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 |---|---|
 | **FLY** | Take off / Land, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
 | **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
-| **VIEW** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info |
-| **AUDIO** | Motor sound, Volume |
+| **RACE** | Start or quit, Arena, Laps, with a map of the course and your best lap |
+| **KAMIKAZE** | Kamikaze mode, Blast size, Mark a target, Another target |
+| **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
 | **RADIO** | Arm with sticks, Radio setup |
 
-On FLY and DRONE the right side shows the drone moving with your sticks. On the other tabs the **Live radio** panel shows the controller that is read,
+**Mouse:** point to select, click to change or pick, drag the volume, right click for the previous value. While the menu is open the mouse and
+keyboard stay out of the game, the view on foot stands still and a drone in the air is paused. The game world itself keeps running.
+
+On FLY, DRONE and KAMIKAZE the right side shows the drone moving with your sticks. On the other tabs the **Live radio** panel shows the controller that is read,
 both sticks, six switches and the button grid in real time.
 **Radio** mode hands control to your radio's AUX2 (angle) and AUX5 (air mode) switches. Horizon uses the middle range of AUX2,
 which is added to Betaflight on the first flight (`aux 6 2 1 1300 1700`).
@@ -195,6 +211,35 @@ which is added to Betaflight on the first flight (`aux 6 2 1 1300 1700`).
 
 These are libfpv's physical presets. The choice is saved as `drone.type` in `fpvi.ini`. Picking another drone while flying puts it at the start point, disarmed.
 
+## Racing
+
+Open the menu, go to **RACE**, choose an arena and press **Start**. FPVI loads the map there, places the gates over the ground and puts
+your drone in front of the first one. Arm and fly through the pink gate: that starts the clock. The grey gate is the one after it.
+
+| Arena | Kind | |
+|---|---|---|
+| Ocean Beach | Beach | Low along the sand and over the water's edge |
+| Capri Gazebo | Town | A tight figure for small drones, by WozFPV |
+| Tequesta Tower Dive | City | Off a skyscraper and down around it, one run |
+| West Kalaga | Mountain | Over the slopes, the gates follow the ground |
+| Grassrivers | Wetland | Long legs, low over water and reeds |
+| Vice City Airport | Speed | Wide open, for top speed |
+| Key Lento | Island | Half over land, half over the sea |
+| Port Gellhorn | Town | Over streets and roofs |
+| Around me | Anywhere | A round course where your character stands |
+
+Races have 1, 2, 3, 5 or 10 laps. **R** goes back to the last gate, **Ctrl+Alt+R** starts over, **L** ends the race and gives you your character back.
+Best laps are kept in `mods\FPVI\best-laps.txt`.
+
+## Kamikaze
+
+Turn on **Kamikaze mode** in its tab and take off. The charge is safe until the drone has been armed for 1 second and is 10 m from the start
+(the HUD changes from CHARGE SAFE to CHARGE LIVE). Then it goes off when you hit something, when you press **X**, or when you switch on **AUX3**.
+You see the blast from outside, and a new drone waits at the start. R skips the wait.
+
+With **Mark a target** on, a vehicle nearby gets a red frame with its distance. An explosion within 7 m of it counts as a hit.
+The explosions are the game's own: they damage cars and people around them and can get the police after you. Kamikaze is off during races.
+
 ## Start and reset point
 
 By default the drone starts 2 m in front of your character. To use another point:
@@ -209,7 +254,7 @@ so the drone does not fall through the ground.
 ## Performance
 
 The biggest cost is the collision check: libfpv asks for up to 15 test rays per frame, and the game answers each one on the game thread.
-In busy places (many cars and people) the frame rate can drop. Turn on **VIEW, Performance info** to see the FPS and the collision cost in the corner.
+In busy places (many cars and people) the frame rate can drop. Turn on **OPTIONS, Performance info** to see the FPS and the collision cost in the corner.
 
 **The resolution cannot be changed from this mod.** ViceHook has no call for it, and in VODKA the output resolution is only read when the game starts.
 If it feels heavy, use **VODKA's own F10 menu** (live, while playing): **Upscaler mode** (quality, balanced, performance) sets the
@@ -224,6 +269,7 @@ internal render resolution, and it also has object detail distance and pedestria
 | The log says "libfpv.dll is missing" | `libfpv.dll` must be in `mods\FPVI` |
 | The radio is not read | The radio must be in **USB Joystick** mode and show up in Windows Settings, Game Controllers. In the wizard press **Tab** to choose another controller |
 | The drone will not arm | The HUD shows the reason. Usually the throttle is not down yet, or the arm switch is not at the mapped position |
+| Ctrl+Alt keys do nothing while flying | Update to 1.2.0. **M** (menu) and **L** (land) also work without Ctrl and Alt |
 | Ctrl+Alt keys do nothing | Make sure the game window is the active one (ViceHook only passes keys while the game has focus). The log records `key: ctrl+alt+...` every time a key arrives |
 | The camera is tilted or upside down | Send `fpvi.log` and describe what happened |
 | The frame rate drops | See [Performance](#performance) |
@@ -233,7 +279,8 @@ When reporting a problem, include `mods\FPVI\fpvi.log` and `mods\ViceHook.log`.
 ## Limitations
 
 - Tested on VODKA with game build 1.0.2.1. Other builds are untested, and ViceHook may not recognise them.
-- There is no 3D drone model in the game world yet, only in the menu (the chase and line-of-sight cameras do not show the drone), no fisheye lens effect, no Betaflight-style OSD, no races and no freestyle tricks.
+- There is no 3D drone model in the game world yet, only in the menu (the chase and line-of-sight cameras do not show the drone), no fisheye lens effect, no Betaflight-style OSD and no freestyle tricks.
+- The race courses are laid over the ground automatically. If a gate ends up in an awkward place, report the arena and send `fpvi.log`.
 - Hiding the game's own HUD only works on game build 1.0.2.1. On another build it stays visible.
 - Motor sound does not get quieter with distance in the chase and line-of-sight cameras.
 - libfpv's keyboard and gamepad fallback is always angle mode.
@@ -245,6 +292,7 @@ When reporting a problem, include `mods\FPVI\fpvi.log` and `mods\ViceHook.log`.
 mods\FPVI.asi
 mods\FPVI\libfpv.dll      the flight engine (Betaflight)
 mods\FPVI\fpvi.ini        settings
+mods\FPVI\best-laps.txt   best laps
 mods\FPVI\fpvi.log        log (send this when something goes wrong)
 mods\FPVI\fpv-data\       Betaflight settings and drone presets
 ```
@@ -254,12 +302,16 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 80+ tests: calibration, arming, menu, preview, screen layout
+cargo test                                                    # 98 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons
 cargo run --release --example presets -- path\to\libfpv.dll   # fly every drone type without the game
 cargo run --release --example uishot -- some\folder           # draw the menu and HUD to SVG
+
+# play the finished mod in a made-up world: shortcuts, a race and a kamikaze run
+cargo build --release --examples
+target\release\examples\mockgame.exe target\release\fpvi.dll path\to\libfpv.dll
 ```
 
 `libfpv.dll` is built from [bwcon/libfpv](https://github.com/bwcon/libfpv) (a submodule in `third_party/libfpv-bwcon`) with MSYS2 mingw64
@@ -282,7 +334,8 @@ Full credits are in [THIRD_PARTY.md](THIRD_PARTY.md). In short:
   It contains [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt and Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by **Ethan Aldrich** (MIT): the script host and the functions bound in `src/hook.rs`.
 - How this mod works (script camera, map streaming focus, collision probes, loading libfpv) was learned from Vice City FPV and gtave-fpv by **bwcon**, and gtaiv-fpv by **hammerill**.
-  FPVI is a rewrite in Rust that follows that approach. The one thing taken over is how the game's HUD is hidden (`src/gamehud.rs`), from Vice City FPV.
+  FPVI is a rewrite in Rust that follows that approach. Taken over from Vice City FPV: how the game's HUD is hidden (`src/gamehud.rs`), how the game's
+  race gates are shown (`src/marker.rs`), and the places and two courses by **WozFPV** the arenas are based on (`src/race.rs`).
 - The game's function ids (natives) come from the ScriptHook VI NativeDB (CC BY 4.0), through the ViceHook SDK.
 
 FPVI is a community project and is not affiliated with the game's makers, ViceHook or libfpv.

@@ -1,0 +1,269 @@
+//! Runs the real FPVI.asi in a made-up world (see `mockhook`) and plays through it with key presses:
+//! shortcuts in flight, a race, a kamikaze run, and the way back to the player.
+//!
+//!   cargo build --release && cargo build --release --examples
+//!   target/release/examples/mockgame.exe <fpvi.dll> <libfpv.dll> [race|kamikaze]
+
+use std::time::{Duration, Instant};
+use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+
+struct Mock {
+    key: extern "C" fn(i32, i32, i32, i32),
+    state: unsafe extern "C" fn(*mut f32),
+    text: unsafe extern "C" fn(i32, *mut u8, usize) -> usize,
+    dir: std::path::PathBuf,
+    channels: Option<unsafe extern "C" fn(*const f32, u32) -> i32>,
+    bad: std::cell::Cell<u32>,
+}
+
+fn load(p: &std::path::Path) -> *mut std::ffi::c_void {
+    let w: Vec<u16> = p.to_str().unwrap().encode_utf16().chain(Some(0)).collect();
+    let h = unsafe { LoadLibraryW(w.as_ptr()) };
+    assert!(!h.is_null(), "cannot load {}", p.display());
+    h
+}
+macro_rules! get {
+    ($h:expr, $n:literal) => { unsafe { std::mem::transmute(GetProcAddress($h, concat!($n, "\0").as_ptr()).expect($n)) } };
+}
+
+impl Mock {
+    fn st(&self) -> [f32; 11] {
+        let mut s = [0.0; 11];
+        unsafe { (self.state)(s.as_mut_ptr()) };
+        s
+    }
+    fn read(&self, which: i32) -> String {
+        let mut b = vec![0u8; 1 << 16];
+        let n = unsafe { (self.text)(which, b.as_mut_ptr(), b.len()) };
+        String::from_utf8_lossy(&b[..n]).into()
+    }
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.dir.join("FPVI/fpvi.log")).unwrap_or_default()
+    }
+    fn wait(&self, secs: f32) {
+        std::thread::sleep(Duration::from_secs_f32(secs));
+    }
+    fn until(&self, secs: f32, f: impl Fn() -> bool) -> bool {
+        let t = Instant::now();
+        while t.elapsed().as_secs_f32() < secs {
+            if f() { return true; }
+            self.wait(0.02);
+        }
+        f()
+    }
+    fn tap(&self, vk: u8) {
+        (self.key)(vk as i32, 0, 0, 0);
+        self.wait(0.04);
+        (self.key)(vk as i32, 0, 0, 1);
+        self.wait(0.10);
+    }
+    /// The way it was in the game: Windows does not see Ctrl and Alt, only the key events tell.
+    fn combo(&self, vk: u8) {
+        (self.key)(0x11, 0, 0, 0);
+        (self.key)(0x12, 0, 1, 0);
+        self.tap(vk);
+        (self.key)(0x12, 0, 0, 1);
+        (self.key)(0x11, 0, 0, 1);
+        self.wait(0.10);
+    }
+    /// Only the "with Alt" flag of the key itself.
+    fn alt_only(&self, vk: u8) {
+        (self.key)(vk as i32, 0, 1, 0);
+        (self.key)(vk as i32, 0, 1, 1);
+        self.wait(0.15);
+    }
+    fn sees(&self, s: &str) -> bool {
+        self.read(0).contains(s)
+    }
+    fn check(&self, what: &str, ok: bool) {
+        println!("{} {what}", if ok { "ok  " } else { "FAIL" });
+        if !ok {
+            self.bad.set(self.bad.get() + 1);
+            println!("     screen: {}", self.read(0).replace('\n', " | "));
+        }
+    }
+    fn sticks(&mut self, ch: [f32; 10]) {
+        let f = *self.channels.get_or_insert_with(|| get!(load(std::path::Path::new("libfpv.dll")), "fpv_input_set_channels"));
+        unsafe { f(ch.as_ptr(), 10) };
+    }
+    /// Angle mode, steering for `to`. Returns the distance left.
+    fn steer(&mut self, to: [f32; 3], v: &mut ([f32; 3], Instant)) -> f32 {
+        let s = self.st();
+        let dt = v.1.elapsed().as_secs_f32().max(0.001);
+        let vel = [0, 1, 2].map(|i| ((s[i] - v.0[i]) / dt).clamp(-40.0, 40.0));
+        *v = ([s[0], s[1], s[2]], Instant::now());
+        let d = [to[0] - s[0], to[1] - s[1], to[2] - s[2]];
+        let (sn, cs) = s[5].sin_cos();
+        let want = |i: usize| (d[i] * 1.0).clamp(-12.0, 12.0) - vel[i];
+        let fwd = -want(0) * sn + want(1) * cs;
+        let right = want(0) * cs + want(1) * sn;
+        let up = (d[2] * 1.6).clamp(-4.0, 5.0) - vel[2];
+        self.sticks([(right * 0.12).clamp(-0.6, 0.6), (fwd * 0.12).clamp(-0.6, 0.6), (-0.45 + up * 0.10).clamp(-0.9, 0.6), 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+    }
+    fn arm(&mut self) -> bool {
+        for (n, aux1) in [(60, -1.0), (30, 1.0)] {
+            for _ in 0..n {
+                self.sticks([0.0, 0.0, -1.0, 0.0, aux1, 1.0, -1.0, -1.0, 1.0, -1.0]);
+                self.wait(0.02);
+            }
+        }
+        self.until(1.0, || self.sees("ARMED") && !self.sees("DISARMED"))
+    }
+}
+
+/// The gates as the log lists them.
+fn gates(log: &str) -> Vec<[f32; 3]> {
+    let l = log.lines().rfind(|l| l.contains("ready, start")).unwrap_or("");
+    let nums: Vec<f32> = l.split("gates at").nth(1).unwrap_or("").split(['[', ']', ',', ' ']).filter_map(|s| s.parse().ok()).collect();
+    nums.chunks(3).map(|c| [c[0], c[1], c[2]]).collect()
+}
+
+fn race(m: &mut Mock) {
+    // Race: third tab, first row.
+    m.combo(b'D');
+    m.tap(b'E');
+    m.tap(b'E');
+    m.check("the RACE tab shows the arena", m.sees("Around me") && m.sees("BEST LAP"));
+    m.tap(0x0D);
+    m.check("the race starts", m.until(20.0, || m.sees("FLY THROUGH THE GATE")));
+    let g = gates(&m.log());
+    m.check(&format!("{} gates placed", g.len()), g.len() == 8);
+    let armed = m.arm();
+    m.check("the drone arms at the start", armed);
+    let mut v = ([0.0; 3], Instant::now());
+    let mut lap = g.clone();
+    lap.push(g[0]);
+    let n = g.len();
+    let mut reached = 0;
+    for (i, p) in lap.iter().enumerate() {
+        let q = g[(i + 1) % n];
+        let l = (q[0] - p[0]).hypot(q[1] - p[1]);
+        // Aim a little past the gate so it is flown through, not stopped at.
+        let past = [p[0] + (q[0] - p[0]) / l * 5.0, p[1] + (q[1] - p[1]) / l * 5.0, p[2]];
+        let t = Instant::now();
+        let log_gate = i + 1;
+        let o = g[(i + n - 1) % n];
+        let k = (p[0] - o[0]).hypot(p[1] - o[1]);
+        let before = [p[0] - (p[0] - o[0]) / k * 4.0, p[1] - (p[1] - o[1]) / k * 5.0, p[2]];
+        let mut lined_up = false;
+        while t.elapsed().as_secs_f32() < 16.0 {
+            if !lined_up {
+                lined_up = m.steer(before, &mut v) < 3.0;
+            } else if m.steer(past, &mut v) < 2.0 {
+                lined_up = false; // missed: round again
+            }
+            m.wait(0.016);
+            if m.sees(&format!("GATE {log_gate} / {n}")) && i + 1 < lap.len() || m.sees("FINISHED") {
+                reached += 1;
+                break;
+            }
+        }
+        if i == 2 {
+            m.tap(b'R');
+            let s = m.st();
+            let d = (s[0] - g[2][0]).hypot(s[1] - g[2][1]);
+            m.check(&format!("R goes back to the last gate ({d:.1} m from it), clock running"), d < 5.0 && m.sees("LAP 1 / 1"));
+            m.arm();
+            v = ([0.0; 3], Instant::now());
+        }
+        if reached <= i {
+            break;
+        }
+    }
+    m.check(&format!("{reached} of {} gates flown, the race finishes", lap.len()), m.sees("FINISHED"));
+    m.check("the best lap is saved", std::fs::read_to_string(m.dir.join("FPVI/best-laps.txt")).is_ok_and(|t| t.contains("here = ")));
+    m.combo(b'R');
+    m.check("Ctrl+Alt+R starts the race over", m.until(3.0, || m.sees("FLY THROUGH THE GATE")));
+    m.tap(b'L');
+    m.check("L goes back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
+    m.wait(0.7);
+}
+
+fn kamikaze(m: &mut Mock) {
+    // Kamikaze: fourth tab, first row on.
+    m.combo(b'D');
+    for _ in 0..3 { m.tap(b'E'); }
+    m.tap(0x0D);
+    m.tap(0x1B);
+    m.combo(b'F');
+    m.check("kamikaze: the charge starts safe", m.until(8.0, || m.sees("CHARGE SAFE")));
+    let armed = m.arm();
+    m.check("it arms", armed);
+    let s = m.st();
+    m.check("no bang on the ground", s[9] == 0.0);
+    let home = [s[0], s[1], s[2]];
+    let mut v = (home, Instant::now());
+    let t = Instant::now();
+    while t.elapsed().as_secs_f32() < 5.0 {
+        m.steer([home[0], home[1] + 25.0, home[2] + 14.0], &mut v);
+        m.wait(0.016);
+    }
+    m.check("live in the air, target marked", m.sees("CHARGE LIVE") && m.log().contains("target marked"));
+    let t = Instant::now();
+    while m.st()[9] == 0.0 && t.elapsed().as_secs_f32() < 6.0 {
+        m.sticks([0.0, 0.5, -1.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        m.wait(0.016);
+    }
+    m.check("the impact sets off three explosions", m.st()[9] == 3.0);
+    m.check("the blast is seen from outside", m.until(1.5, || m.sees("DETONATED") || m.sees("TARGET HIT")));
+    m.check("then a new drone at the start", m.until(12.0, || m.sees("CHARGE SAFE") && { let s = m.st(); (s[0] - home[0]).hypot(s[1] - home[1]) < 4.0 }));
+    m.combo(b'F');
+    m.check("and back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
+}
+
+fn main() {
+    let mut a = std::env::args().skip(1);
+    let (asi, lib) = (a.next().expect("fpvi.dll"), a.next().expect("libfpv.dll"));
+    let part = a.next().unwrap_or("all".into());
+    let dir = std::env::temp_dir().join(format!("fpvi-mock-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("FPVI")).unwrap();
+    std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
+    std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
+    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = here\nrace.laps = 1\n").unwrap();
+    let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
+    std::fs::copy(hook, dir.join("ViceHook.dll")).unwrap();
+    let h = load(&dir.join("ViceHook.dll"));
+    let mut m = Mock { key: get!(h, "mock_key"), state: get!(h, "mock_state"), text: get!(h, "mock_text"), dir: dir.clone(), channels: None, bad: Default::default() };
+    load(&dir.join("FPVI.asi"));
+    m.check("the plugin runs", m.until(5.0, || m.log().contains("script running")));
+
+    m.combo(b'D');
+    m.check("on foot: Ctrl+Alt+D opens the menu", m.sees("KAMIKAZE"));
+    m.combo(b'D');
+    m.check("and closes it", !m.sees("KAMIKAZE"));
+    m.combo(b'F');
+    m.check("Ctrl+Alt+F takes off", m.until(8.0, || m.sees("ALTITUDE")));
+    m.combo(b'D');
+    m.check("in flight: Ctrl+Alt+D opens the menu", m.sees("KAMIKAZE") && m.sees("PAUSED"));
+    m.combo(b'D');
+    m.check("and closes it", m.until(1.0, || m.sees("ALTITUDE") && !m.sees("KAMIKAZE")));
+    m.alt_only(b'D');
+    m.check("only the Alt flag known: still opens", m.sees("KAMIKAZE"));
+    m.tap(b'M');
+    m.check("M closes it", !m.sees("KAMIKAZE"));
+    m.tap(b'M');
+    m.check("M opens it", m.sees("KAMIKAZE"));
+    m.tap(0x1B);
+    m.tap(b'C');
+    m.check("C changes the camera", m.sees("CHASE [C]"));
+    m.tap(b'C');
+    m.tap(b'C');
+    m.combo(b'F');
+    m.check("Ctrl+Alt+F lands", m.until(1.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[2 + 6] == 0.0));
+    m.wait(0.7);
+
+    if part != "kamikaze" {
+        race(&mut m);
+    }
+    if part != "race" {
+        kamikaze(&mut m);
+    }
+
+    let log = m.log();
+    m.check("no panic", !log.contains("panic"));
+    println!("{}", m.read(1));
+    std::fs::write(std::env::temp_dir().join(format!("fpvi-mock-{part}.log")), &log).unwrap();
+    println!("{} failed; log in {}", m.bad.get(), std::env::temp_dir().join(format!("fpvi-mock-{part}.log")).display());
+    std::process::exit((m.bad.get() > 0) as i32);
+}

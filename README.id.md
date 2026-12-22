@@ -10,11 +10,13 @@
 </p>
 
 <p align="center">
-  <img alt="versi" src="https://img.shields.io/badge/versi-1.1.0-2ee6c8">
+  <img alt="versi" src="https://img.shields.io/badge/versi-1.2.0-2ee6c8">
   <img alt="lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-blue">
   <img alt="game" src="https://img.shields.io/badge/game-build%201.0.2.1-orange">
   <img alt="platform" src="https://img.shields.io/badge/Windows-10%20%7C%2011-lightgrey">
 </p>
+
+<p align="center"><a href="https://abelbrata.github.io/fpvi/"><b>Situs web</b></a> · <a href="https://github.com/abelbrata/fpvi/releases/latest"><b>Unduh</b></a> · <a href="CHANGELOG.md"><b>Changelog</b></a></p>
 
 ---
 
@@ -29,6 +31,8 @@
 - [Tombol](#tombol)
 - [Menu](#menu)
 - [Pilihan drone](#pilihan-drone)
+- [Balapan](#balapan)
+- [Kamikaze](#kamikaze)
 - [Titik start dan reset](#titik-start-dan-reset)
 - [Performa](#performa)
 - [Masalah umum](#masalah-umum)
@@ -39,10 +43,12 @@
 ## Tampilan
 
 <p align="center">
+  <img src="docs/media/ui-race.webp" alt="Tab RACE" width="49%">
+  <img src="docs/media/ui-kamikaze.webp" alt="Tab KAMIKAZE" width="49%">
   <img src="docs/media/ui-drone.webp" alt="Tab DRONE" width="49%">
   <img src="docs/media/ui-fly.webp" alt="Tab FLY" width="49%">
-  <img src="docs/media/ui-view.webp" alt="Tab VIEW" width="49%">
-  <img src="docs/media/ui-hud.webp" alt="HUD terbang" width="49%">
+  <img src="docs/media/ui-race-hud.webp" alt="Balapan" width="49%">
+  <img src="docs/media/ui-kamikaze-hud.webp" alt="Kamikaze" width="49%">
 </p>
 <p align="center"><sub>Dirender dari kode UI mod dengan data contoh. Ini bukan tangkapan layar dari dalam game.</sub></p>
 
@@ -54,8 +60,10 @@
 - **Wizard kalibrasi di dalam game** dengan tampilan stik, axis, tombol, dan switch yang hidup. Pilih controller dengan Tab.
 - **Tujuh drone,** dari Tinywhoop 65 mm sampai quad freestyle dan racing 5 inci, masing-masing dengan berat, motor, baling-baling, dan baterai sendiri.
 - **Preview 3D di menu** yang miring, berputar, dan naik mengikuti stik, jadi setiap channel bisa dicek sebelum terbang.
+- **Balapan** di sembilan arena dengan gerbang, putaran, dan rekor waktu yang tersimpan.
+- **Mode kamikaze:** drone bermuatan peledak, sasaran yang ditandai, dan ledakan sungguhan dari game.
 - **Tampilan bersih:** tekan **H** saat terbang untuk menyembunyikan HUD drone. Minimap dan HUD bawaan game juga bisa disembunyikan.
-- **Menu bertab** (FLY, DRONE, VIEW, AUDIO, RADIO). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
+- **Menu bertab** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, RADIO). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
 - **Arm dengan stik** (throttle bawah, yaw kanan, pitch bawah, roll kiri), atau dengan switch.
 - **Titik start sendiri:** simpan posisi mana pun, atau pakai waypoint di peta game.
 - **Suara motor** dari RPM tiap motor, **HUD** (status, baterai, kecepatan, ketinggian, stik, switch), dan tiga kamera: FPV, chase, line of sight.
@@ -73,10 +81,11 @@
 
 ## Cara pasang
 
-Langkah di bawah memakai folder `mods` milik runner Anda. Di **VODKA** lokasinya:
+Langkah di bawah memakai folder `mods` milik runner Anda. Di **VODKA** lokasinya di sebelah program `vodka` yang dijalankan launcher:
 
 ```
-%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods
+%LOCALAPPDATA%\vodka\mods                                              VODKA dari installer
+%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release\mods     VODKA yang di-build AmericasLauncher
 ```
 
 Folder itu sudah ada kalau Anda pernah memasang mod lain (misalnya `worldsmith.dll`). Runner lain: pakai folder `mods`
@@ -143,11 +152,14 @@ Catatan:
 |---|---|---|
 | **Ctrl+Alt+F** | Luncurkan drone, atau mendarat dan kembali ke pemain | selalu |
 | **Ctrl+Alt+D** | Buka atau tutup menu | selalu |
-| **Ctrl+Alt+R** | Kembalikan drone ke titik start, diperbaiki | selalu |
+| **Ctrl+Alt+R** | Kembalikan drone ke titik start, diperbaiki. Balapan diulang dari awal | selalu |
 | **Ctrl+Alt+S** | Jadikan posisi pemain (atau drone saat terbang) titik start | selalu |
 | **Ctrl+Alt+C** | Wizard setup radio | saat tidak terbang |
+| **M** | Buka atau tutup menu | saat terbang |
+| **L** | Mendarat dan kembali ke pemain | saat terbang |
 | **C** | Ganti kamera: FPV, chase, line of sight | saat terbang |
-| **R** | Sama dengan Ctrl+Alt+R | saat terbang |
+| **R** | Kembali ke titik start. Saat balapan: ke gerbang terakhir, waktu tetap berjalan | saat terbang |
+| **X** | Ledakkan muatan | mode kamikaze |
 | **Y** | Pindahkan pemain ke posisi drone dan berhenti terbang | saat terbang |
 | **P** | Baling-baling baru | saat terbang |
 | **H** | Sembunyikan atau tampilkan HUD drone | saat terbang |
@@ -172,11 +184,15 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 |---|---|
 | **FLY** | Take off / Land, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
 | **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
-| **VIEW** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info |
-| **AUDIO** | Motor sound, Volume |
+| **RACE** | Mulai atau berhenti, arena, jumlah putaran, peta lintasan, dan rekor Anda |
+| **KAMIKAZE** | Kamikaze mode, Blast, Mark a target, Another target |
+| **OPTIONS** | Camera, Drone HUD, Stick display, Hide game HUD, Performance info, Motor sound, Volume |
 | **RADIO** | Arm with sticks, Radio setup |
 
-Di tab FLY dan DRONE, sisi kanan menampilkan drone yang bergerak mengikuti stik. Di tab lain, panel **Live radio** menampilkan controller yang terbaca,
+**Mouse:** arahkan untuk memilih, klik untuk mengubah, geser bar volume, klik kanan untuk nilai sebelumnya. Selama menu terbuka, mouse dan
+keyboard tidak masuk ke game, kamera diam, dan drone yang sedang terbang di-pause. Dunia gamenya sendiri tetap berjalan.
+
+Di tab FLY, DRONE, dan KAMIKAZE, sisi kanan menampilkan drone yang bergerak mengikuti stik. Di tab lain, panel **Live radio** menampilkan controller yang terbaca,
 dua stik, enam switch, dan kisi tombol secara langsung.
 Mode **Radio** memberi kendali ke switch AUX2 (angle) dan AUX5 (air mode) di radio Anda. Horizon memakai rentang tengah AUX2,
 yang ditambahkan ke Betaflight saat terbang pertama (`aux 6 2 1 1300 1700`).
@@ -195,6 +211,35 @@ yang ditambahkan ke Betaflight saat terbang pertama (`aux 6 2 1 1300 1700`).
 
 Semuanya preset fisik dari libfpv. Pilihan disimpan sebagai `drone.type` di `fpvi.ini`. Memilih drone lain saat terbang menaruhnya di titik start dalam keadaan disarm.
 
+## Balapan
+
+Buka menu, pindah ke **RACE**, pilih arena, lalu tekan **Start**. FPVI memuat peta di sana, menaruh gerbang mengikuti permukaan tanah, dan
+menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang merah muda: saat itu waktu mulai berjalan. Gerbang abu-abu adalah gerbang berikutnya.
+
+| Arena | Jenis | |
+|---|---|---|
+| Ocean Beach | Pantai | Rendah di atas pasir dan tepi air |
+| Capri Gazebo | Kota | Lintasan sempit untuk drone kecil, karya WozFPV |
+| Tequesta Tower Dive | Kota | Terjun dari gedung tinggi dan memutarinya, sekali jalan |
+| West Kalaga | Gunung | Melewati lereng, gerbang mengikuti tanah |
+| Grassrivers | Rawa | Jarak antar gerbang jauh, rendah di atas air |
+| Vice City Airport | Kecepatan | Lapang, untuk kecepatan maksimum |
+| Key Lento | Pulau | Separuh di darat, separuh di laut |
+| Port Gellhorn | Kota | Di atas jalan dan atap |
+| Around me | Di mana saja | Lintasan melingkar di tempat karakter berdiri |
+
+Balapan bisa 1, 2, 3, 5, atau 10 putaran. **R** kembali ke gerbang terakhir, **Ctrl+Alt+R** mengulang dari awal, dan **L** mengakhiri balapan.
+Rekor tersimpan di `mods\FPVI\best-laps.txt`.
+
+## Kamikaze
+
+Nyalakan **Kamikaze mode** di tab-nya, lalu terbang. Muatan aman sampai drone sudah arm 1 detik dan berjarak 10 m dari titik start
+(HUD berubah dari CHARGE SAFE menjadi CHARGE LIVE). Setelah itu drone meledak saat menabrak, saat **X** ditekan, atau saat switch **AUX3** dinyalakan.
+Ledakan terlihat dari luar, lalu drone baru siap di titik start. R melewati jeda itu.
+
+Dengan **Mark a target**, satu kendaraan di sekitar diberi bingkai merah dan jaraknya. Ledakan dalam 7 m darinya dihitung kena.
+Ledakannya memakai ledakan game sendiri: mobil dan orang di sekitarnya ikut kena, dan polisi bisa mengejar Anda. Kamikaze tidak aktif saat balapan.
+
 ## Titik start dan reset
 
 Bawaannya drone mulai 2 m di depan karakter. Untuk memakai titik lain:
@@ -209,7 +254,7 @@ supaya drone tidak jatuh menembus tanah.
 ## Performa
 
 Beban terbesar adalah cek tabrakan: libfpv meminta sampai 15 sinar uji per frame, dan tiap sinar dijawab oleh game di thread game.
-Di tempat ramai (banyak mobil dan orang) frame rate bisa turun. Aktifkan **VIEW, Performance info** untuk melihat FPS dan biaya cek tabrakan di pojok layar.
+Di tempat ramai (banyak mobil dan orang) frame rate bisa turun. Aktifkan **OPTIONS, Performance info** untuk melihat FPS dan biaya cek tabrakan di pojok layar.
 
 **Resolusi tidak bisa diubah dari mod ini.** ViceHook tidak punya perintah untuk itu, dan di VODKA resolusi output hanya dibaca saat game dimulai.
 Kalau terasa berat, pakai menu **F10 milik VODKA** (langsung saat bermain): **Upscaler mode** (quality, balanced, performance) mengatur
@@ -224,6 +269,7 @@ resolusi render internal, dan di sana juga ada jarak detail objek serta kepadata
 | Log berisi "libfpv.dll is missing" | `libfpv.dll` harus ada di `mods\FPVI` |
 | Radio tidak terbaca | Radio harus mode **USB Joystick** dan muncul di Pengaturan Windows, Game Controllers. Di wizard tekan **Tab** untuk memilih controller lain |
 | Drone tidak mau arm | HUD menampilkan alasannya. Biasanya throttle belum di bawah, atau switch arm belum di posisi yang dipetakan |
+| Tombol Ctrl+Alt tidak bereaksi saat terbang | Perbarui ke 1.2.0. **M** (menu) dan **L** (mendarat) juga bekerja tanpa Ctrl dan Alt |
 | Tombol Ctrl+Alt tidak bereaksi | Pastikan jendela game yang aktif (ViceHook hanya menyampaikan tombol saat game fokus). Log mencatat `key: ctrl+alt+...` setiap kali tombol sampai |
 | Kamera miring atau terbalik | Kirim `fpvi.log` dan jelaskan kejadiannya |
 | Frame rate turun | Lihat [Performa](#performa) |
@@ -233,7 +279,8 @@ Kalau melapor masalah, sertakan `mods\FPVI\fpvi.log` dan `mods\ViceHook.log`.
 ## Keterbatasan
 
 - Diuji di VODKA, game build 1.0.2.1. Build game lain belum diuji, dan ViceHook mungkin tidak mengenalinya.
-- Belum ada model 3D drone di dunia game, baru di menu (kamera chase dan line of sight tidak menampilkan drone), efek lensa fisheye, OSD bergaya Betaflight, balapan, atau trik freestyle.
+- Belum ada model 3D drone di dunia game, baru di menu (kamera chase dan line of sight tidak menampilkan drone), efek lensa fisheye, OSD bergaya Betaflight, atau trik freestyle.
+- Lintasan balap ditaruh di atas tanah secara otomatis. Kalau ada gerbang di tempat yang janggal, sebutkan arenanya dan kirim `fpvi.log`.
 - Menyembunyikan HUD bawaan game hanya bekerja di game build 1.0.2.1. Di build lain HUD itu tetap tampil.
 - Suara motor tidak mengecil menurut jarak di kamera chase dan LOS.
 - Mode keyboard dan gamepad cadangan libfpv selalu angle.
@@ -245,6 +292,7 @@ Kalau melapor masalah, sertakan `mods\FPVI\fpvi.log` dan `mods\ViceHook.log`.
 mods\FPVI.asi
 mods\FPVI\libfpv.dll      mesin penerbangan (Betaflight)
 mods\FPVI\fpvi.ini        pengaturan
+mods\FPVI\best-laps.txt   rekor putaran
 mods\FPVI\fpvi.log        log (kirim ini kalau ada masalah)
 mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 ```
@@ -254,12 +302,16 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 80+ test: kalibrasi, arming, menu, preview, tata letak layar
+cargo test                                                    # 98 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio
 cargo run --release --example presets -- path\ke\libfpv.dll   # terbangkan semua jenis drone tanpa game
 cargo run --release --example uishot -- suatu\folder          # gambar menu dan HUD ke SVG
+
+# mainkan mod jadi di dunia tiruan: tombol, balapan, dan kamikaze
+cargo build --release --examples
+target\release\examples\mockgame.exe target\release\fpvi.dll path\ke\libfpv.dll
 ```
 
 `libfpv.dll` dibuat dari [bwcon/libfpv](https://github.com/bwcon/libfpv) (submodule di `third_party/libfpv-bwcon`) dengan MSYS2 mingw64
@@ -282,7 +334,8 @@ Kredit lengkap ada di [THIRD_PARTY.md](THIRD_PARTY.md). Ringkasnya:
   Memuat [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt, dan Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) oleh **Ethan Aldrich** (MIT): host script dan fungsi yang diikat di `src/hook.rs`.
 - Acuan cara kerja (kamera script, fokus streaming peta, probe tabrakan, memuat libfpv): Vice City FPV dan gtave-fpv oleh **bwcon**, dan gtaiv-fpv oleh **hammerill**.
-  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Satu hal yang diambil langsung adalah cara menyembunyikan HUD game (`src/gamehud.rs`), dari Vice City FPV.
+  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Yang diambil langsung dari Vice City FPV: cara menyembunyikan HUD game (`src/gamehud.rs`), cara menampilkan gerbang balap game
+  (`src/marker.rs`), serta lokasi dan dua lintasan karya **WozFPV** yang menjadi dasar arena (`src/race.rs`).
 - Daftar perintah game (id native) berasal dari ScriptHook VI NativeDB (CC BY 4.0), lewat SDK ViceHook.
 
 FPVI adalah proyek komunitas dan tidak berafiliasi dengan pembuat game, ViceHook, atau libfpv.

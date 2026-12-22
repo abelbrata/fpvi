@@ -1,6 +1,6 @@
 [package]
 name = "fpvi"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
@@ -31,3 +31,8 @@ lto = "fat"
 codegen-units = 1
 panic = "unwind"   # the script loop catches a panic and lands the drone instead of crashing the game
 strip = true
+
+# A stand-in ViceHook.dll with a small made-up world, for examples/mockgame.
+[[example]]
+name = "mockhook"
+crate-type = ["cdylib"]

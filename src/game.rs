@@ -6,7 +6,7 @@ use crate::fpv::{self, Api, Camera, Drone, Frame, RaycastHit};
 use crate::hook::{Entity, Hook};
 use crate::audio;
 use crate::calib::Wizard;
-use crate::input::{self, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
+use crate::input::{self, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_UP, FLYING, MENU, WIZARD};
 use crate::rc;
 use crate::menu::{self, Menu};
 use crate::screens;
@@ -21,6 +21,8 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
+
+mod modes;
 
 const MAX_FOV: f32 = 130.0;
 /// A second launch or landing this soon after the last is a bounced key, not a wish.
@@ -79,6 +81,18 @@ struct Flight {
     fps: f32,
     probes: u32,
     probe_ms: f32,
+    /// The drone goes here as soon as the ground there is loaded.
+    going: Option<(Point, Stream)>,
+    /// It has just blown up.
+    boom: Option<modes::Boom>,
+    /// The speed one frame ago: an impact has taken most of it already.
+    last_speed: f32,
+}
+
+impl Flight {
+    fn spawn_heading(&self) -> f32 {
+        2.0 * self.spawn_rot[2].atan2(self.spawn_rot[3])
+    }
 }
 
 // SAFETY: the drone pointer is only used on the script fiber; libfpv itself is thread safe.
@@ -101,14 +115,39 @@ pub struct Game {
     pub pending: Mutex<Option<Pending>>,
     /// The drone picture in the menu: its renderer, ViceHook's texture and the last frame's time.
     pub preview: Mutex<Option<MenuPreview>>,
+    /// The mouse as the menu last saw it.
+    pub mouse: Mutex<MenuMouse>,
+    /// What stands still while the menu is open: the view on foot, the drone in flight.
+    pub still: Mutex<Still>,
+    /// The race of this flight.
+    pub course: Mutex<Option<modes::Course>>,
+    pub strike: Mutex<modes::Strike>,
     /// When the last launch or landing was asked for.
     pub switched: Mutex<Option<Instant>>,
 }
 
 pub struct MenuPreview {
     draw: Preview,
-    texture: Option<i32>,
+    /// Used in turn. ViceHook repaints only what changed since the last frame, and new pixels in the
+    /// same texture do not count: the picture then came out in strips of old and new frames.
+    textures: [Option<i32>; 3],
+    next: usize,
     last: Instant,
+}
+
+#[derive(Default)]
+pub struct MenuMouse {
+    last: Option<hook::Mouse>,
+    /// The left button went down on a slider and is still held.
+    dragging: bool,
+}
+
+#[derive(Default)]
+pub struct Still {
+    cam: Option<i32>,
+    paused: bool,
+    /// The drone runs until then even with the menu open, so a swapped one can settle.
+    run_until: Option<Instant>,
 }
 
 /// What the menu needs to draw the radio: the device and how it is mapped.
@@ -122,6 +161,8 @@ pub struct MenuRadio {
 pub enum Pending {
     /// Launching from a saved point far from the player.
     Launch { pt: Point, stream: Stream },
+    /// Laying out a race course over the ground.
+    Race(modes::Survey),
     /// Turning the map waypoint into a start point (its x, y and the height the game gave).
     Waypoint { xy: [f32; 2], hint_z: f32, stream: Stream },
     /// Back on foot, but the ground under the player was unloaded while the drone was far away.
@@ -148,7 +189,16 @@ unsafe extern "C" fn libfpv_log(_user: *mut c_void, level: i32, msg: *const c_ch
 /// The game's collision for libfpv: one synchronous line probe per ray.
 unsafe extern "C" fn raycast(user: *mut c_void, origin: *const [f32; 3], dir: *const [f32; 3], max: f32, hit: *mut RaycastHit) -> i32 {
     let t = Instant::now();
-    let r = unsafe { raycast_inner(user, origin, dir, max, hit) };
+    let mut r = unsafe { raycast_inner(user, origin, dir, max, hit) };
+    if let Some(d) = modes::pad_hit(unsafe { *origin }, unsafe { *dir }, if r != 0 { unsafe { (*hit).distance } } else { max }) {
+        unsafe {
+            (*hit).distance = d;
+            (*hit).normal = [0.0, 0.0, 1.0];
+            (*hit).material = 0;
+            (*hit).object_id = 0;
+        }
+        r = 1;
+    }
     PROBE_N.fetch_add(1, Ordering::Relaxed);
     PROBE_NS.fetch_add(t.elapsed().as_nanos() as u64, Ordering::Relaxed);
     r
@@ -375,7 +425,11 @@ impl Game {
             fps: 0.0,
             probes: 0,
             probe_ms: 0.0,
+            going: None,
+            boom: None,
+            last_speed: 0.0,
         });
+        self.reset_fuse();
         FLYING.store(true, Ordering::Release);
         if settings::AUDIO.load(Ordering::Relaxed) {
             audio::start(api, settings::volume());
@@ -385,7 +439,7 @@ impl Game {
         unsafe { (api.fpv_input_get_status)(&mut status) };
         log!("flying the {}", kind.name);
         log!("launched at {:.2} {:.2} {:.2} heading {:.1} deg, cam {cam}, input {} '{}'", x, y, z, heading.to_degrees(), status.source, status.device());
-        h.notify("FPVI: flying. Ctrl+Alt+F lands, H hides the HUD");
+        h.notify("FPVI: flying. M: menu, L: land, H: hide the HUD");
     }
 
     /// Ends the flight and gives the player back. Safe to call when nothing flies.
@@ -401,6 +455,9 @@ impl Game {
     fn end_flight(&self, h: &Hook) -> Option<Flight> {
         let f = FLIGHT.grab().take()?;
         FLYING.store(false, Ordering::Release);
+        modes::HOLD.store(false, Ordering::Release);
+        self.end_race(h);
+        self.pause_drone(false);
         nat::render_script_cams(h, false);
         nat::camera_active(h, f.cam, false);
         nat::destroy_camera(h, f.cam);
@@ -432,6 +489,7 @@ impl Game {
     /// After a panic: everything closed and the player free, whatever state the mod was in.
     pub fn recover(&self, h: &Hook) {
         self.close_overlays();
+        self.hold_still(h);
         let pending = self.pending.grab().take();
         BUSY.store(false, Ordering::Release);
         nat::clear_focus(h);
@@ -447,8 +505,8 @@ impl Game {
     pub fn shut_down(&self, h: &Hook) {
         self.recover(h);
         input::stop_radio();
-        if let Some(t) = self.preview.grab().take().and_then(|p| p.texture) {
-            h.release_texture(t);
+        if let Some(p) = self.preview.grab().take() {
+            p.textures.into_iter().flatten().for_each(|t| h.release_texture(t));
         }
         if let Some(api) = self.api() {
             unsafe { (api.fpv_global_terminate)() };
@@ -456,16 +514,57 @@ impl Game {
         log!("unloaded");
     }
 
-    /// The drone back at its start, repaired. The start's ground is streamed in first.
+    /// The drone back at its start, repaired. A race starts over.
     fn respawn(&self, h: &Hook, f: &mut Flight) {
+        self.restart_race(f);
+        let start = Point { pos: f.spawn_pos, heading: f.spawn_heading() };
+        self.put_drone(h, f, start);
+    }
+
+    fn place_drone(&self, h: &Hook, f: &mut Flight, to: Point) {
         let Some(api) = self.api() else { return };
-        nat::set_focus(h, f.spawn_pos, [0.0; 3]);
-        nat::request_collision(h, f.spawn_pos);
+        nat::set_focus(h, to.pos, [0.0; 3]);
+        nat::request_collision(h, to.pos);
         unsafe {
             (api.fpv_drone_repair)(f.drone);
-            (api.fpv_drone_reset)(f.drone, &f.spawn_pos, &f.spawn_rot);
+            (api.fpv_drone_reset)(f.drone, &to.pos, &spawn::rotation(to.heading));
         }
         f.first_sim = None;
+        f.last_speed = 0.0;
+        self.reset_fuse();
+    }
+
+    /// Repairs the drone and puts it at `to`. Far away the ground there loads first: without it the drone would
+    /// fall through the map.
+    fn put_drone(&self, h: &Hook, f: &mut Flight, to: Point) {
+        if spawn::distance(f.frame.position, to.pos) > spawn::FAR {
+            f.going = Some((to, Stream::new()));
+            modes::HOLD.store(true, Ordering::Release);
+        } else {
+            f.going = None;
+            modes::HOLD.store(false, Ordering::Release);
+            self.place_drone(h, f, to);
+        }
+    }
+
+    /// Waits for the ground at the start. True while it owns the frame.
+    fn going_tick(&self, h: &Hook, f: &mut Flight) -> bool {
+        let Some((to, stream)) = f.going.as_mut() else { return false };
+        let p = to.pos;
+        nat::set_focus(h, p, [0.0; 3]);
+        nat::request_collision(h, p);
+        let hit = nat::line_probe(h, [p[0], p[1], p[2] + 1.5], [p[0], p[1], p[2] - 60.0], f.ped).map(|g| g.end[2]);
+        f.stalled = 0.0;
+        f.last = Instant::now();
+        if stream.tick(hit) == Ground::Waiting {
+            screens::draw_loading(&Ui::new(h), "Back to the start", stream.waited / spawn::STREAM_TIMEOUT);
+            return true;
+        }
+        let to = *to;
+        f.going = None;
+        modes::HOLD.store(false, Ordering::Release);
+        self.place_drone(h, f, to);
+        true
     }
 
     /// Stop and stand the player where the drone is.
@@ -512,7 +611,7 @@ impl Game {
             return g.is_some();
         }
         let Some(st) = g.as_mut() else { return false };
-        h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+        h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV | hook::BLOCK_MOUSE);
         let close = |g: &mut Option<WizardState>, msg: &str| {
             *g = None;
             WIZARD.store(false, Ordering::Release);
@@ -600,6 +699,10 @@ impl Game {
 
     /// Makes the player's position (the drone's, while flying) the start point.
     fn set_start_here(&self, h: &Hook) {
+        if self.racing() {
+            h.notify("FPVI: the start point is fixed in a race");
+            return;
+        }
         let ped = nat::player_ped(h);
         let mut fl = FLIGHT.grab();
         let pt = if let Some(f) = fl.as_mut() {
@@ -647,7 +750,7 @@ impl Game {
         }
         BUSY.store(false, Ordering::Release);
         nat::clear_focus(h);
-        if let Pending::Launch { .. } = p {
+        if let Pending::Launch { .. } | Pending::Race(_) = p {
             // The map had moved to the start point: the player waits for their own ground too.
             let ped = nat::player_ped(h);
             self.give_back(h, ped, nat::vehicle_of(h, ped), true);
@@ -680,6 +783,26 @@ impl Game {
                     drop(g);
                     hold(h, ped, vehicle, false);
                     log!("player free again");
+                }
+            }
+            Pending::Race(survey) => {
+                let Some(result) = self.survey_tick(h, survey, ped) else { return true };
+                let Some(Pending::Race(survey)) = g.take() else { return true };
+                drop(g);
+                BUSY.store(false, Ordering::Release);
+                let p = nat::entity_coords(h, ped);
+                match result {
+                    Some((pt, gates)) => {
+                        self.start_flight(h, ped, p, pt.pos, pt.heading);
+                        if self.flying() {
+                            self.begin_race(h, survey.arena(), gates);
+                        }
+                    }
+                    None => {
+                        nat::clear_focus(h);
+                        self.give_back(h, ped, nat::vehicle_of(h, ped), true);
+                        h.notify("FPVI: the map did not load at that arena, try again or pick another");
+                    }
                 }
             }
             Pending::Launch { pt, stream } => {
@@ -728,7 +851,7 @@ impl Game {
                         self.spawn.grab().save(Point { pos: [x, y, z], heading });
                         log!("start point set to the waypoint: {x:.0} {y:.0} {z:.0}");
                         h.notify("FPVI: start point set to the waypoint");
-                        if let Some(f) = FLIGHT.grab().as_mut() {
+                        if let Some(f) = FLIGHT.grab().as_mut().filter(|_| !self.racing()) {
                             f.spawn_pos = [x, y, z];
                             f.spawn_rot = spawn::rotation(heading);
                         }
@@ -746,7 +869,7 @@ impl Game {
     fn menu_values(&self) -> impl Fn(menu::Id) -> i32 {
         let view = VIEW.load(Ordering::Relaxed);
         let start_saved = self.spawn.grab().chosen().is_some() as i32;
-        let (flying, drone) = (self.flying() as i32, settings::drone());
+        let (flying, drone, racing) = (self.flying() as i32, settings::drone(), self.racing() as i32);
         move |id| match id {
             menu::Id::Fly => flying,
             menu::Id::Drone(n) => (n as i32 == drone) as i32,
@@ -762,7 +885,13 @@ impl Game {
             menu::Id::Hud => settings::HUD.load(Ordering::Relaxed) as i32,
             menu::Id::Sticks => settings::STICKS.load(Ordering::Relaxed) as i32,
             menu::Id::StickArm => settings::STICK_ARM.load(Ordering::Relaxed) as i32,
-            menu::Id::Radio => 0,
+            menu::Id::Radio | menu::Id::NextTarget => 0,
+            menu::Id::Race => racing,
+            menu::Id::Arena => settings::ARENA.load(Ordering::Relaxed),
+            menu::Id::Laps => settings::LAPS.load(Ordering::Relaxed),
+            menu::Id::Strike => settings::STRIKE.load(Ordering::Relaxed) as i32,
+            menu::Id::Blast => settings::BLAST.load(Ordering::Relaxed),
+            menu::Id::Targets => settings::TARGETS.load(Ordering::Relaxed) as i32,
         }
     }
 
@@ -787,6 +916,7 @@ impl Game {
         } else {
             *g = Some(Menu::new(&self.menu_values()));
             *self.menu_radio.grab() = MenuRadio::default();
+            *self.mouse.grab() = MenuMouse::default();
             MENU.store(true, Ordering::Release);
         }
     }
@@ -811,6 +941,86 @@ impl Game {
         }
     }
 
+    fn pause_drone(&self, on: bool) {
+        let mut s = self.still.grab();
+        if s.paused != on {
+            if let Some(api) = self.api() {
+                unsafe { (api.fpv_set_paused)(on as i32) };
+                s.paused = on;
+            }
+        }
+    }
+
+    /// While the menu is open the view on foot stands still, and a drone in the air waits. Called every
+    /// frame, and before a launch, so nothing of it is left over once the menu is gone.
+    fn hold_still(&self, h: &Hook) {
+        let open = MENU.load(Ordering::Relaxed);
+        let flying = self.flying();
+        let settled = self.still.grab().run_until.is_none_or(|t| Instant::now() >= t);
+        self.pause_drone(flying && ((open && settled) || modes::HOLD.load(Ordering::Relaxed)));
+        let cam = self.still.grab().cam;
+        let want = open && !flying && self.pending.grab().is_none();
+        match cam {
+            // In a vehicle the world would drive out of the picture.
+            None if want && !nat::vehicle_of(h, nat::player_ped(h)).valid() => {
+                self.still.grab().cam = nat::still_camera(h);
+            }
+            Some(cam) if !want => {
+                self.still.grab().cam = None;
+                if !flying {
+                    nat::render_script_cams(h, false);
+                }
+                nat::camera_active(h, cam, false);
+                nat::destroy_camera(h, cam);
+            }
+            _ => {}
+        }
+    }
+
+    /// The mouse in the menu: pointing selects, a click changes (right click: back), the wheel moves.
+    fn menu_mouse(&self, h: &Hook, m: &mut Menu, events: &mut Vec<menu::Event>, actions: &mut u32) -> Option<[f32; 2]> {
+        let mut g = self.mouse.grab();
+        let Some(now) = h.mouse() else {
+            *g = MenuMouse::default();
+            return None;
+        };
+        // The first look only says where things are: a button held then was not pressed on the menu.
+        let was = g.last.replace(now).unwrap_or(now);
+        let a = ui::aspect();
+        let at = [now.x * a, now.y];
+        let hit = if now.inside != 0 { screens::menu_hit(a, m, at[0], at[1]) } else { screens::Hit::Nothing };
+        let pressed = now.buttons & !was.buttons;
+        if now.buttons & 1 == 0 {
+            g.dragging = false;
+        }
+        let notches = now.wheel / 120 - was.wheel / 120;
+        for _ in 0..notches.abs().min(5) {
+            if notches > 0 { m.up() } else { m.down() }
+        }
+        let moved = (now.x - was.x).abs() + (now.y - was.y).abs() > 0.0;
+        match hit {
+            screens::Hit::Row { n, back, slide } => {
+                if (moved || pressed != 0) && !g.dragging {
+                    m.hover(n);
+                }
+                if pressed & 1 != 0 && slide.is_some() {
+                    g.dragging = true;
+                }
+                match slide {
+                    Some(v) if g.dragging && m.sel == n => events.push(m.slide(v)),
+                    None if pressed & 1 != 0 => events.push(if back { m.left() } else { m.enter() }),
+                    _ if pressed & 2 != 0 => events.push(m.left()),
+                    _ => {}
+                }
+            }
+            screens::Hit::Tab(t) if pressed & 1 != 0 => m.go_tab(t),
+            screens::Hit::Close if pressed & 1 != 0 => *actions |= ACT_CANCEL,
+            screens::Hit::Fly if pressed & 1 != 0 => events.push(menu::Event::Open(menu::Id::Fly)),
+            _ => {}
+        }
+        (now.inside != 0).then_some(at)
+    }
+
     /// One frame of the menu: keys in, changes applied, drawing out. Returns the actions that are
     /// left for the rest of the frame (the menu eats the keys it uses).
     fn menu_tick(&self, h: &Hook, mut actions: u32) -> u32 {
@@ -820,7 +1030,7 @@ impl Game {
         {
             let mut g = self.menu.grab();
             let Some(m) = g.as_mut() else { return actions };
-            h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV);
+            h.block(hook::BLOCK_KEYBOARD | hook::BLOCK_PAD_NAV | hook::BLOCK_MOUSE);
             if actions & ACT_UP != 0 {
                 m.up();
             }
@@ -837,6 +1047,7 @@ impl Game {
             if actions & ACT_CONFIRM != 0 {
                 events.push(m.enter());
             }
+            let pointer = self.menu_mouse(h, m, &mut events, &mut actions);
             for e in events {
                 match e {
                     menu::Event::Changed(id) => changes.push((id, m.value(id))),
@@ -854,8 +1065,12 @@ impl Game {
             let live = self.menu_radio_live();
             let flying = self.flying();
             m.set(menu::Id::Fly, flying as i32);
+            m.set(menu::Id::Race, self.racing() as i32);
             let texture = if m.shows_drone() { self.draw_preview(h, m.shown_drone(), live.as_ref()) } else { None };
-            screens::draw_menu(&Ui::new(h), m, flying, live.as_ref(), &screens::DroneView { texture });
+            screens::draw_menu(&Ui::new(h), m, flying, live.as_ref(), &screens::DroneView { texture, best: (m.tab == menu::TAB_RACE).then(|| self.best_of(m.value(menu::Id::Arena))).flatten() });
+            if let Some([x, y]) = pointer.filter(|_| !ui::system_cursor()) {
+                Ui::new(h).pointer(x, y);
+            }
         }
         for (id, v) in changes {
             if let Some(v) = self.apply_menu(h, id, v) {
@@ -877,6 +1092,17 @@ impl Game {
                         }
                     }
                 }
+                menu::Id::Race => {
+                    self.close_menu(h);
+                    if self.racing() {
+                        self.stop(h);
+                    } else {
+                        self.close_overlays();
+                        self.hold_still(h);
+                        self.start_race(h);
+                    }
+                }
+                menu::Id::NextTarget => self.next_target(),
                 menu::Id::SaveHere => self.set_start_here(h),
                 menu::Id::Waypoint => {
                     self.start_at_waypoint(h);
@@ -894,7 +1120,7 @@ impl Game {
             }
         }
         let close = actions & ACT_CANCEL != 0;
-        actions &= !(ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_MOVE | ACT_PROPS);
+        actions &= !(ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_CHECK | ACT_BOOM | ACT_MOVE | ACT_PROPS);
         if open_radio && !self.flying() {
             actions |= ACT_CALIB;
         }
@@ -914,13 +1140,15 @@ impl Game {
     /// The menu's drone, moved by the live sticks. None when this ViceHook cannot show pictures.
     fn draw_preview(&self, h: &Hook, drone: i32, radio: Option<&screens::RadioLive>) -> Option<i32> {
         let mut g = self.preview.grab();
-        let p = g.get_or_insert_with(|| MenuPreview { draw: Preview::default(), texture: None, last: Instant::now() });
+        let p = g.get_or_insert_with(|| MenuPreview { draw: Preview::default(), textures: [None; 3], next: 0, last: Instant::now() });
         let dt = p.last.elapsed().as_secs_f32();
         p.last = Instant::now();
         p.draw.motion.update(dt, radio.map(|r| [r.ch[0], r.ch[1], r.ch[2], r.ch[3]]));
         p.draw.render(drones::get(drone));
-        p.texture = h.texture(p.texture, &p.draw.pixels, preview::W, preview::H);
-        p.texture
+        let n = p.next;
+        p.next = (n + 1) % p.textures.len();
+        p.textures[n] = h.texture(p.textures[n], &p.draw.pixels, preview::W, preview::H);
+        p.textures[n]
     }
 
     /// Picks a drone type, and swaps the one in the air if there is one. False when libfpv refuses.
@@ -938,6 +1166,7 @@ impl Game {
             // libfpv disarms on a swap. In the air that is a crash, so the new drone waits at the start.
             input::forget_arming();
             self.respawn(h, f);
+            self.still.grab().run_until = Some(Instant::now() + std::time::Duration::from_millis(600));
             h.notify("FPVI: new drone at the start point. Arm it again to fly");
         }
         settings::set_drone(n);
@@ -983,9 +1212,17 @@ impl Game {
                 }
                 sp.use_saved = v == 1;
             }
+            menu::Id::Arena => settings::ARENA.store(v, Relaxed),
+            menu::Id::Laps => settings::LAPS.store(v, Relaxed),
+            menu::Id::Strike => {
+                settings::STRIKE.store(v != 0, Relaxed);
+                self.reset_fuse();
+            }
+            menu::Id::Blast => settings::BLAST.store(v, Relaxed),
+            menu::Id::Targets => settings::TARGETS.store(v != 0, Relaxed),
             menu::Id::Perf => settings::PERF.store(v != 0, Relaxed),
             menu::Id::GameHud => settings::HIDE_GAME_HUD.store(v != 0, Relaxed),
-            menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
+            menu::Id::Race | menu::Id::NextTarget | menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
         }
         None
     }
@@ -1002,6 +1239,11 @@ impl Game {
             ("view.hud".to_string(), onoff(settings::HUD.load(Relaxed))),
             ("view.hide_game_hud".to_string(), onoff(settings::HIDE_GAME_HUD.load(Relaxed))),
             ("drone.type".to_string(), drones::get(settings::drone()).file.to_string()),
+            ("race.arena".to_string(), crate::race::arena(settings::ARENA.load(Relaxed)).id.to_string()),
+            ("race.laps".to_string(), crate::race::LAP_NAMES[settings::LAPS.load(Relaxed).clamp(0, 4) as usize].to_string()),
+            ("strike.enabled".to_string(), onoff(settings::STRIKE.load(Relaxed))),
+            ("strike.blast".to_string(), crate::strike::BLASTS[settings::BLAST.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
+            ("strike.targets".to_string(), onoff(settings::TARGETS.load(Relaxed))),
             ("view.sticks".to_string(), onoff(settings::STICKS.load(Relaxed))),
             ("audio.enabled".to_string(), onoff(settings::AUDIO.load(Relaxed))),
             ("audio.volume".to_string(), format!("{:.1}", settings::volume())),
@@ -1030,6 +1272,7 @@ impl Game {
             self.toggle_menu(h);
         }
         actions = self.menu_tick(h, actions);
+        self.hold_still(h);
         if actions & ACT_SETSTART != 0 {
             self.set_start_here(h);
         }
@@ -1048,6 +1291,7 @@ impl Game {
                 // Nothing may stay open over the flight: a wizard or menu left behind would keep
                 // the frame (and the flight keys) to itself.
                 self.close_overlays();
+                self.hold_still(h);
                 self.launch(h);
             }
             return;
@@ -1090,8 +1334,19 @@ impl Game {
         if actions & ACT_PROPS != 0 {
             unsafe { (api.fpv_drone_replace_props)(f.drone) };
         }
+        if self.boom_tick(h, f, actions & (ACT_RESET | ACT_CHECK) != 0) {
+            return;
+        }
         if actions & ACT_RESET != 0 {
             self.respawn(h, f);
+        } else if actions & ACT_CHECK != 0 {
+            match self.checkpoint() {
+                Some(p) => self.put_drone(h, f, p),
+                None => self.respawn(h, f),
+            }
+        }
+        if self.going_tick(h, f) {
+            return;
         }
         if actions & ACT_MOVE != 0 {
             let (pos, fwd, ped) = (f.frame.position, f.frame.camera.forward, f.ped);
@@ -1138,16 +1393,24 @@ impl Game {
         // Stream the map, collision and traffic around the drone, not the pilot.
         nat::set_focus(h, f.frame.position, f.frame.velocity);
 
-        let cam = match f.view {
+        let mut cam = match f.view {
             View::Fpv => f.frame.camera,
             View::Chase => f.frame.chase_camera,
             View::Los => f.frame.los_camera,
         };
+        cam.fov_y_degrees = cam.fov_y_degrees.min(MAX_FOV);
         self.apply_camera(h, f.cam, &cam);
         if !f.cam_shown {
             nat::camera_active(h, f.cam, true);
             nat::render_script_cams(h, true);
             f.cam_shown = true;
+        }
+        let paused = self.still.grab().paused;
+        if !paused {
+            self.race_tick(h, &f.frame, &cam);
+            if self.strike_tick(h, f, &cam, actions & ACT_BOOM != 0) {
+                return;
+            }
         }
         if settings::HUD.load(Ordering::Relaxed) {
             screens::draw_hud(

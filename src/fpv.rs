@@ -286,6 +286,7 @@ api! {
     fpv_input_clear_channels: fn();
     fpv_camera_set_fov: fn(f32) -> i32;
     fpv_set_time_scale: fn(f32);
+    fpv_set_paused: fn(c_int);
     fpv_overlay_set_toggle_key: fn(c_int);
     fpv_overlay_set_open: fn(c_int);
     fpv_overlay_is_open: fn() -> c_int;

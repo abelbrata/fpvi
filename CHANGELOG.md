@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0
+
+- Fixed: Ctrl+Alt shortcuts did nothing while flying. Windows does not always report Ctrl and Alt to a mod during a flight, so FPVI now also follows the key events itself. New single keys work in flight too: M opens the menu, L lands.
+- Racing: nine arenas on the beach, in town, off a skyscraper, in the mountains, over the wetland, at the airport, around an island and wherever you stand. Gates, laps, lap times and saved best laps. R goes back to the last gate, Ctrl+Alt+R starts over.
+- Kamikaze mode: the drone carries a charge that goes off on impact, with X or with AUX3. It marks a vehicle as the target, shows the blast from outside and gives you a new drone. Three blast sizes.
+- The menu has RACE and KAMIKAZE tabs. View and sound settings are together on OPTIONS.
+- After a crash far from the start, the ground there loads before the drone is put back.
+
+## 1.1.1
+
+- The mouse works in the menu: point, click, drag the volume, wheel to move, right click to go back a value. It no longer moves the game while the menu or the radio wizard is open.
+- With the menu open the view on foot stands still, and a drone in the air is paused.
+- Fixed: the drone preview could show strips of an older picture.
+
 ## 1.1.0
 
 - Seven drones to choose from: Tinywhoop, 3, 3.5 and 4 inch, 5 inch freestyle and two 5 inch racers.

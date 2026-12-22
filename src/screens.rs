@@ -171,6 +171,11 @@ pub struct RadioLive {
 const ROWS: usize = crate::menu::MAX_ROWS;
 const ROW_H: f32 = 0.056;
 
+/// The menu's inner margin, and where its tabs and rows start below its top.
+const PAD: f32 = 0.032;
+const TABS_Y: f32 = 0.086;
+const ROWS_Y: f32 = 0.152;
+const SLIDER_W: f32 = 0.15;
 pub const MENU_W: f32 = 1.44;
 pub const MENU_H: f32 = 0.70;
 pub const MENU_TOP: f32 = 0.15;
@@ -205,7 +210,7 @@ fn toggle(ui: &Ui, right: f32, y: f32, on: bool) {
 
 /// A 0..10 bar with its value to the left.
 fn slider(ui: &Ui, right: f32, y: f32, v: i32, text: &str) {
-    let (w, h) = (0.15, 0.008);
+    let (w, h) = (SLIDER_W, 0.008);
     let x = right - w;
     let at = w * v.clamp(0, 10) as f32 / 10.0;
     ui.round(x, y + 0.010, w, h, h / 2.0, 0x323d4bff);
@@ -219,8 +224,58 @@ fn slider(ui: &Ui, right: f32, y: f32, v: i32, text: &str) {
 const DARK: u32 = 0x0b0f14ff;
 
 /// The menu's drone picture: a texture of it, or None when this ViceHook cannot show one.
+#[derive(Default)]
 pub struct DroneView {
     pub texture: Option<i32>,
+    /// The best lap in the arena the menu shows.
+    pub best: Option<f64>,
+}
+
+/// The chosen arena: its course from above, and the best lap.
+fn draw_arena_panel(ui: &Ui, ar: Area, menu: &Menu, best: Option<f64>) {
+    let ip = 0.018;
+    let inner = ar.w - 2.0 * ip;
+    let a = crate::race::arena(menu.value(crate::menu::Id::Arena));
+    ui.title(a.name, ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner * 0.72);
+    ui.fit(a.kind, ar.right() - ip, ar.y + 0.020, 0.013, ui::ACCENT, 2, inner * 0.26);
+
+    let p: Vec<[f32; 2]> = crate::race::places(a, [0.0, 0.0]).iter().map(|(p, _)| *p).collect();
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for q in &p {
+        for i in 0..2 {
+            lo[i] = lo[i].min(q[i]);
+            hi[i] = hi[i].max(q[i]);
+        }
+    }
+    let spec_h = 0.052;
+    let map = Area { x: ar.x + ip + 0.02, y: ar.y + 0.072, w: inner - 0.04, h: ar.h - spec_h - 0.110 };
+    let k = (map.w / (hi[0] - lo[0]).max(1.0)).min(map.h / (hi[1] - lo[1]).max(1.0));
+    let at = |q: [f32; 2]| [map.x + map.w / 2.0 + (q[0] - (lo[0] + hi[0]) / 2.0) * k, map.y + map.h / 2.0 - (q[1] - (lo[1] + hi[1]) / 2.0) * k];
+    let mut length = 0.0;
+    for (i, j) in crate::race::legs(p.len(), a.circuit) {
+        ui.line(at(p[i]), at(p[j]), 0.0045, ui::alpha(ui::ACCENT, 0x70));
+        length += (p[i][0] - p[j][0]).hypot(p[i][1] - p[j][1]);
+    }
+    for (i, q) in p.iter().enumerate() {
+        let [x, y] = at(*q);
+        let start = i == 0;
+        let r = if start { 0.009 } else { 0.006 };
+        ui.round(x - r, y - r, 2.0 * r, 2.0 * r, r, if start { ui::ON } else { ui::TEXT });
+    }
+
+    let y = ar.bottom() - spec_h - 0.004;
+    ui.rect(ar.x + ip, y, inner, 0.0012, ui::LINE);
+    let cells = [
+        ("GATES", p.len().to_string()),
+        ("LENGTH", format!("{length:.0} m")),
+        ("COURSE", if a.circuit { "Laps" } else { "One run" }.to_string()),
+        (if a.circuit { "BEST LAP" } else { "BEST RUN" }, best.map_or("-".into(), crate::race::clock)),
+    ];
+    for (i, (name, value)) in cells.iter().enumerate() {
+        let (x, w) = (ar.x + ip + inner * 0.25 * i as f32, inner * 0.25);
+        ui.fit(name, x, y + 0.009, 0.0115, ui::DIM, 0, w - 0.008);
+        ui.fit(value, x, y + 0.024, 0.0165, ui::TEXT, 0, w - 0.008);
+    }
 }
 
 /// The chosen drone, moving with the sticks, with its numbers.
@@ -304,15 +359,67 @@ fn draw_radio_panel(ui: &Ui, ar: Area, radio: Option<&RadioLive>) {
     }
 }
 
+/// What the mouse points at in the menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    Nothing,
+    Tab(usize),
+    /// A row; `back` on the `<` side of a choice, `slide` the value under the mouse on a slider's bar.
+    Row { n: usize, back: bool, slide: Option<i32> },
+    Close,
+    Fly,
+}
+
+/// Finds what is at (`x`, `y`), in window heights, on a window `a` heights wide. Same measures as `draw_menu`.
+pub fn menu_hit(a: f32, menu: &Menu, x: f32, y: f32) -> Hit {
+    let w = MENU_W.min(a - 0.04);
+    let (lx, inner) = ((a - w) / 2.0 + PAD, w - 2.0 * PAD);
+    if x < lx || x >= lx + inner {
+        return Hit::Nothing;
+    }
+    let dy = y - MENU_TOP;
+    if (TABS_Y..TABS_Y + 0.044).contains(&dy) {
+        return Hit::Tab(((x - lx) / inner * TABS.len() as f32) as usize);
+    }
+    if (MENU_H - 0.060..MENU_H - 0.020).contains(&dy) {
+        return match ((x - lx) / inner * 5.0) as usize {
+            3 => Hit::Close,
+            4 => Hit::Fly,
+            _ => Hit::Nothing,
+        };
+    }
+    let lw = inner * 0.5;
+    let n = (dy - ROWS_Y) / ROW_H;
+    let rows = menu.rows();
+    if x >= lx + lw || n < 0.0 || n as usize >= rows.len() {
+        return Hit::Nothing;
+    }
+    let n = n as usize;
+    let from_right = lx + lw - 0.016 - x;
+    let (mut back, mut slide) = (false, None);
+    match rows[n].kind() {
+        Kind::Choice => {
+            // The text is a little narrower than text_w says, so its middle is right of the half.
+            let tw = ui::text_w(&format!("<  {}  >", rows[n].text()), 0.020).min(lw * 0.46);
+            back = from_right > tw * 0.45 && from_right < tw + 0.01;
+        }
+        Kind::Slider if from_right > -0.012 && from_right < SLIDER_W + 0.012 => {
+            slide = Some(((1.0 - from_right / SLIDER_W) * 10.0).round().clamp(0.0, 10.0) as i32);
+        }
+        _ => {}
+    }
+    Hit::Row { n, back, slide }
+}
+
 pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, drone: &DroneView) {
     let ar = ui.card(MENU_W, MENU_H, MENU_TOP);
-    let pad = 0.032;
+    let pad = PAD;
     let inner = ar.w - 2.0 * pad;
     let lx = ar.x + pad;
 
     // Header: the name, and whether the drone flies.
     ui.title("FPVI", lx, ar.y + 0.020, 0.044, ui::TEXT, 0, inner * 0.3);
-    let (state, sc) = if flying { ("FLYING", ui::ON) } else { ("ON FOOT", ui::DIM) };
+    let (state, sc) = if flying { ("PAUSED", ui::WARN) } else { ("ON FOOT", ui::DIM) };
     let sw = ui::text_w(state, 0.015) + 0.044;
     let sx = ar.right() - pad - sw;
     ui.round(sx, ar.y + 0.029, sw, 0.030, 0.015, ui::alpha(sc, 0x24));
@@ -321,7 +428,7 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
 
     // Tabs: pills in a track.
     let tw = inner / TABS.len() as f32;
-    let ty = ar.y + 0.086;
+    let ty = ar.y + TABS_Y;
     ui.round(lx, ty, inner, 0.044, 0.022, 0x0a0e13cc);
     for (i, name) in TABS.iter().enumerate() {
         let x = lx + tw * i as f32;
@@ -333,7 +440,7 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     }
 
     // Left column: the rows of this tab.
-    let top = ar.y + 0.152;
+    let top = ar.y + ROWS_Y;
     let lw = inner * 0.5;
     let rh = ROW_H - 0.007;
     for (i, it) in menu.rows().iter().enumerate() {
@@ -383,7 +490,9 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     let right = Area { x: lx + lw + 0.024, y: top, w: inner - lw - 0.024, h: panel_h };
     ui.fade(right.x, right.y, right.w, right.h, 0.016, 0x1b2430ff, 0x0d1218ff);
     ui.ring(right.x, right.y, right.w, right.h, 0.016, ui::LINE);
-    if menu.shows_drone() {
+    if menu.tab == crate::menu::TAB_RACE {
+        draw_arena_panel(ui, right, menu, drone.best);
+    } else if menu.shows_drone() {
         draw_drone_panel(ui, right, menu, drone, radio);
     } else {
         draw_radio_panel(ui, right, radio);
@@ -393,7 +502,7 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     let fy = ar.bottom() - 0.054;
     let cell = inner / 5.0;
     let fly = if flying { "Land" } else { "Take off" };
-    for (i, (key, what)) in [("ENTER", "Select"), ("< >", "Change"), ("Q E", "Tabs"), ("ESC", "Close"), ("CTRL+ALT+F", fly)].iter().enumerate() {
+    for (i, (key, what)) in [("CLICK", "Select"), ("WHEEL", "Move"), ("Q E", "Tabs"), ("ESC", "Close"), ("CTRL+ALT+F", fly)].iter().enumerate() {
         let x = lx + cell * i as f32;
         let size = if cell < 0.24 { 0.010 } else { 0.0135 };
         let kw = ui::text_w(key, size) + 0.018;
@@ -402,6 +511,159 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
         ui.text(key, x + kw / 2.0, fy + 0.013 - size / 2.0, size, ui::DIM, 1);
         ui.fit(what, x + kw + 0.010, fy + 0.0055, 0.016, ui::TEXT, 0, cell - kw - 0.014);
     }
+}
+
+/// Where a point of the world is on screen: x and y in window heights, and metres ahead of the camera.
+pub fn project(c: &fpv::Camera, fov: f32, a: f32, p: [f32; 3]) -> Option<([f32; 2], f32)> {
+    let [x, y, z] = to_camera(c, p);
+    let k = 0.5 / (fov.to_radians() / 2.0).tan();
+    (z > 0.3).then(|| ([a / 2.0 + x / z * k, 0.5 - y / z * k], z))
+}
+
+/// Right, up and ahead of the camera.
+fn to_camera(c: &fpv::Camera, p: [f32; 3]) -> [f32; 3] {
+    let d = [p[0] - c.position[0], p[1] - c.position[1], p[2] - c.position[2]];
+    let dot = |v: [f32; 3]| d[0] * v[0] + d[1] * v[1] + d[2] * v[2];
+    [dot(c.right), dot(c.up), dot(c.forward)]
+}
+
+/// Points at something: a label on it, or an arrow at the edge towards it when it is out of view.
+fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, color: u32) {
+    let seen = project(c, fov, ui.a, p).filter(|([x, y], _)| (0.06..ui.a - 0.06).contains(x) && (0.12..0.86).contains(y));
+    if let Some(([x, y], _)) = seen {
+        ui.fit(label, x, (y - 0.055).max(0.10), 0.018, color, 1, 0.2);
+        return;
+    }
+    let [x, y, _] = to_camera(c, p);
+    let l = x.hypot(y).max(1e-3);
+    // Straight behind: turn round, so point down.
+    let (dx, dy) = if x.hypot(y) < 0.01 { (0.0, 1.0) } else { (x / l, -y / l) };
+    let (cx, cy) = (ui.a / 2.0 + dx * 0.24, 0.48 + dy * 0.24);
+    let (sx, sy) = (-dy, dx);
+    ui.poly(&[[cx + dx * 0.035, cy + dy * 0.035], [cx + sx * 0.020, cy + sy * 0.020], [cx - sx * 0.020, cy - sy * 0.020]], color);
+    ui.fit(label, cx - dx * 0.03, cy - dy * 0.03 - 0.009, 0.018, color, 1, 0.2);
+}
+
+/// A gate's ring as the overlay draws it, for game builds where the game's own gates cannot be used.
+fn draw_ring(ui: &Ui, c: &fpv::Camera, fov: f32, g: &crate::race::Gate, color: u32) {
+    const N: usize = 28;
+    let w = (g.radius * 0.09).max(0.12);
+    let on = |i: usize, r: f32| {
+        let ([x, y], _) = project(c, fov, ui.a, g.rim(i as f32 * std::f32::consts::TAU / N as f32, r))?;
+        ((-0.5..ui.a + 0.5).contains(&x) && (-0.5..1.5).contains(&y)).then_some([x, y])
+    };
+    for i in 0..N {
+        if let (Some(a), Some(b), Some(d), Some(e)) = (on(i, g.radius), on(i + 1, g.radius), on(i + 1, g.radius - w), on(i, g.radius - w)) {
+            ui.poly(&[a, b, d, e], color);
+        }
+    }
+}
+
+/// The race: gates (unless the game shows its own), the way to the next one, and the clock.
+pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, own_gates: bool, text: bool) {
+    let fov = c.fov_y_degrees;
+    if !own_gates {
+        if let Some(g) = r.after() {
+            draw_ring(ui, c, fov, g, ui::alpha(ui::TEXT, 0x70));
+        }
+        if let Some(g) = r.target() {
+            draw_ring(ui, c, fov, g, 0xff50b9e0);
+        }
+    }
+    if let Some(g) = r.target() {
+        let d = crate::spawn::distance(g.pos, c.position);
+        draw_pointer(ui, c, fov, g.pos, &format!("{d:.0} m"), 0xff7accff);
+    }
+    if !text {
+        return;
+    }
+    let w = 0.46f32.min(ui.a * 0.34);
+    let x = (ui.a - w) / 2.0;
+    ui.round(x, 0.03, w, 0.086, 0.016, ui::BG_SOFT);
+    let now = r.finished.unwrap_or_else(|| r.started.map_or(0.0, |s| t - s));
+    let left = match (r.finished, r.started) {
+        (Some(_), _) => "FINISHED".to_string(),
+        (_, None) => "FLY THROUGH THE GATE".to_string(),
+        _ if r.circuit => format!("LAP {} / {}", r.lap + 1, r.laps),
+        _ => "RUN".to_string(),
+    };
+    ui.fit(&left, x + 0.018, 0.040, 0.0145, if r.finished.is_some() { ui::ON } else { ui::DIM }, 0, w * 0.52);
+    let gate = if r.finished.is_some() { r.gates.len() } else if r.started.is_some() && r.next == 0 { r.gates.len() } else { r.next };
+    ui.fit(&format!("GATE {gate} / {}", r.gates.len()), x + w - 0.018, 0.040, 0.0145, ui::DIM, 2, w * 0.40);
+    let flash = t - r.passed_at < 0.35 && r.finished.is_none();
+    ui.fit(&crate::race::clock(now), x + 0.018, 0.064, 0.036, if flash { ui::ACCENT } else { ui::TEXT }, 0, w * 0.48);
+    let row = |label: &str, v: Option<f64>, y: f32, col: u32| ui.fit(&format!("{label} {}", v.map_or("-".into(), crate::race::clock)), x + w - 0.018, y, 0.0155, col, 2, w * 0.44);
+    row("LAST", r.last_lap, 0.066, if r.record { ui::ON } else { ui::TEXT });
+    row("BEST", r.best, 0.088, ui::WARN);
+    if r.finished.is_some() {
+        let head = if r.record { "NEW RECORD" } else { "FINISH" };
+        ui.fit(head, ui.a / 2.0, 0.26, 0.05, if r.record { ui::ON } else { ui::TEXT }, 1, ui.a * 0.8);
+        ui.fit("R: race again     L: back to the game     M: another arena", ui.a / 2.0, 0.325, 0.020, ui::TEXT, 1, ui.a * 0.8);
+    }
+}
+
+/// Kamikaze mode in flight: the state of the charge, the target and the score.
+pub struct StrikeView {
+    pub live: bool,
+    pub target: Option<[f32; 3]>,
+    pub hits: u32,
+    pub runs: u32,
+}
+
+pub fn draw_strike(ui: &Ui, s: &StrikeView, c: &fpv::Camera, text: bool) {
+    if let Some(p) = s.target {
+        let d = crate::spawn::distance(p, c.position);
+        let top = [p[0], p[1], p[2] + 0.6];
+        if let Some(([x, y], z)) = project(c, c.fov_y_degrees, ui.a, top) {
+            // Corner brackets about the size of a car.
+            let r = (2.6 / z * 0.5 / (c.fov_y_degrees.to_radians() / 2.0).tan()).clamp(0.016, 0.20);
+            if (r..ui.a - r).contains(&x) && (r..1.0 - r).contains(&y) {
+                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                    let (cx, cy, l, w) = (x + sx * r, y + sy * r, r * 0.45, 0.0022);
+                    ui.rect(if sx < 0.0 { cx } else { cx - l }, cy - w / 2.0, l, w, ui::DANGER);
+                    ui.rect(cx - w / 2.0, if sy < 0.0 { cy } else { cy - l }, w, l, ui::DANGER);
+                }
+            }
+        }
+        draw_pointer(ui, c, c.fov_y_degrees, top, &format!("{d:.0} m"), ui::DANGER);
+    }
+    if !text {
+        return;
+    }
+    let w = 0.40f32.min(ui.a * 0.34);
+    let x = (ui.a - w) / 2.0;
+    ui.round(x, 0.03, w, 0.052, 0.016, ui::BG_SOFT);
+    let (label, col) = if s.live { ("CHARGE LIVE", ui::DANGER) } else { ("CHARGE SAFE", ui::ON) };
+    ui.round(x + 0.016, 0.051, 0.010, 0.010, 0.005, col);
+    ui.fit(label, x + 0.036, 0.047, 0.018, col, 0, w * 0.46);
+    ui.fit(&format!("HITS {} / {}", s.hits, s.runs), x + w - 0.018, 0.048, 0.0165, ui::TEXT, 2, w * 0.36);
+}
+
+/// After the blast, over the view from outside. `age`: seconds since it went off.
+pub fn draw_blast(ui: &Ui, hit: &crate::strike::Hit, age: f32) {
+    if age < 0.16 {
+        // The video link dies with the drone.
+        ui.rect(0.0, 0.0, ui.a, 1.0, 0x0b0f14ff);
+        ui.fit("NO SIGNAL", ui.a / 2.0, 0.47, 0.04, ui::TEXT, 1, ui.a * 0.8);
+        return;
+    }
+    let (head, col) = if hit.on_target() { ("TARGET HIT", ui::ON) } else { ("DETONATED", ui::WARN) };
+    ui.fit(head, ui.a / 2.0, 0.12, 0.05, col, 1, ui.a * 0.8);
+    let miss = match hit.miss {
+        Some(m) if !hit.on_target() => format!("     {m:.0} m from the target"),
+        _ => String::new(),
+    };
+    ui.fit(&format!("Impact at {:.0} km/h{miss}", hit.speed_kmh), ui.a / 2.0, 0.185, 0.022, ui::TEXT, 1, ui.a * 0.8);
+}
+
+/// Something loads: what, and how far it is.
+pub fn draw_loading(ui: &Ui, what: &str, done: f32) {
+    let w = 0.56f32.min(ui.a - 0.08);
+    let x = (ui.a - w) / 2.0;
+    ui.panel(x, 0.40, w, 0.120);
+    ui.title(what, ui.a / 2.0, 0.418, 0.034, ui::TEXT, 1, w - 0.06);
+    ui.bar(x + 0.03, 0.472, w - 0.06, 0.012, done.clamp(0.0, 1.0), false, ui::ACCENT);
+    ui.fit("Loading the map", ui.a / 2.0, 0.490, 0.015, ui::DIM, 1, w - 0.06);
 }
 
 /// What the flight mode flags say: acro is simply "neither angle nor horizon".
@@ -462,9 +724,9 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
         View::Chase => "CHASE",
         View::Los => "LOS",
     };
-    let tw = 0.30f32.min(ui.a * 0.36);
+    let tw = 0.52f32.min(ui.a * 0.30);
     ui.round(ui.a - 0.03 - tw, 0.03, tw, 0.036, 0.018, ui::BG_SOFT);
-    ui.fit(&format!("CAM {cam} [C]    HUD [H]"), ui.a - 0.03 - tw / 2.0, 0.039, 0.016 * s, ui::TEXT, 1, tw - 0.024);
+    ui.fit(&format!("{cam} [C]   HUD [H]   MENU [M]   LAND [L]"), ui.a - 0.03 - tw / 2.0, 0.039, 0.016 * s, ui::TEXT, 1, tw - 0.024);
     if let Some(p) = perf {
         let col = if p.fps >= 50.0 { ui::TEXT } else if p.fps >= 30.0 { ui::WARN } else { ui::DANGER };
         ui.fit(&format!("{:.0} FPS", p.fps), ui.a - 0.03, 0.076, 0.02 * s, col, 2, ui.a * 0.3);
@@ -569,6 +831,54 @@ mod tests {
     }
 
     #[test]
+    fn the_mouse_finds_what_is_drawn_at_every_window_shape() {
+        for a in ASPECTS {
+            let mut m = Menu::new(&|_| 1);
+            for t in 0..TABS.len() {
+                for n in 0..m.rows().len() {
+                    m.hover(n);
+                    let rec = Recorder::new();
+                    draw_menu(&Ui::with(&rec, a), &m, false, None, &DroneView::default());
+                    let texts = rec.texts.borrow();
+                    let find = |s: &str| texts.iter().find(|t| t.0 == s).map(|t| (t.1 * a, t.2 + t.3 / 2.0)).unwrap_or_else(|| panic!("no {s}"));
+                    for (i, name) in TABS.iter().enumerate() {
+                        let (x, y) = find(name);
+                        assert_eq!(menu_hit(a, &m, x, y), Hit::Tab(i), "aspect {a}");
+                    }
+                    if a > 1.3 {
+                        let (x, y) = find("Close");
+                        assert_eq!(menu_hit(a, &m, x + 0.01, y), Hit::Close);
+                        let (x, y) = find("Take off");
+                        let hit = menu_hit(a, &m, x + 0.01, y);
+                        assert!(hit == Hit::Fly || matches!(hit, Hit::Row { n: 0, .. }), "{hit:?}");
+                        let (x, y) = find(m.current().label);
+                        assert!(matches!(menu_hit(a, &m, x + 0.01, y), Hit::Row { n: r, back: false, slide: None } if r == n), "aspect {a} tab {t} row {n}");
+                    }
+                }
+                m.tab_by(1);
+            }
+            assert_eq!(menu_hit(a, &m, a / 2.0, 0.05), Hit::Nothing);
+        }
+    }
+
+    #[test]
+    fn clicks_step_choices_both_ways_and_drag_the_volume() {
+        let a = 16.0 / 9.0;
+        let mut m = Menu::new(&|_| 1);
+        let right = (a - MENU_W) / 2.0 + PAD + (MENU_W - 2.0 * PAD) * 0.5 - 0.016;
+        let row = |n: usize| MENU_TOP + ROWS_Y + (n as f32 + 0.4) * ROW_H;
+        assert_eq!(menu_hit(a, &m, right - 0.005, row(1)), Hit::Row { n: 1, back: false, slide: None });
+        let w = ui::text_w(&format!("<  {}  >", m.rows()[1].text()), 0.020);
+        assert_eq!(menu_hit(a, &m, right - w * 0.8, row(1)), Hit::Row { n: 1, back: true, slide: None });
+        m.select(crate::menu::Id::Volume);
+        for (x, v) in [(right, 10), (right - SLIDER_W / 2.0, 5), (right - SLIDER_W, 0)] {
+            assert_eq!(menu_hit(a, &m, x, row(m.sel)), Hit::Row { n: m.sel, back: false, slide: Some(v) });
+        }
+        assert_eq!(m.slide(5), crate::menu::Event::Changed(crate::menu::Id::Volume));
+        assert_eq!(m.slide(5), crate::menu::Event::None);
+    }
+
+    #[test]
     fn menu_stays_inside_its_card_and_on_screen() {
         let (dev, snap) = radio(0);
         for a in ASPECTS {
@@ -582,7 +892,7 @@ mod tests {
                                 // every row selected in turn: the hint and the "< value >" brackets change
                                 let rec = Recorder::new();
                                 let ui = Ui::with(&rec, a);
-                                draw_menu(&ui, &m, flying, with_radio.then_some(&live), &DroneView { texture: with_radio.then_some(1) });
+                                draw_menu(&ui, &m, flying, with_radio.then_some(&live), &DroneView { texture: with_radio.then_some(1), best: with_radio.then_some(83.45) });
                                 let width = MENU_W.min(a - 0.04);
                                 let card = Area { x: (a - width) / 2.0, y: MENU_TOP, w: width, h: MENU_H };
                                 let at = format!("aspect {a}, tab {}, row {}, {buttons} buttons, radio {with_radio}", m.tab, m.sel);
@@ -628,6 +938,45 @@ mod tests {
                 let ui = Ui::with(&rec, a);
                 draw_hud(&ui, &f, View::Chase, 0.0, 1.0, sticks, true, Some(Perf { fps: 144.0, probes: 15, probe_ms: 12.3 }));
                 assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, flags {flags}");
+            }
+        }
+    }
+
+    fn camera() -> fpv::Camera {
+        let mut c: fpv::Camera = unsafe { std::mem::zeroed() };
+        (c.forward, c.right, c.up, c.fov_y_degrees) = ([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 90.0);
+        c
+    }
+
+    #[test]
+    fn the_world_lands_where_the_camera_sees_it() {
+        let c = camera();
+        let ([x, y], z) = project(&c, 90.0, 1.6, [0.0, 10.0, 0.0]).unwrap();
+        assert!((x - 0.8).abs() < 1e-5 && (y - 0.5).abs() < 1e-5 && z == 10.0);
+        // 45 degrees up is the top edge of a 90 degree picture, and right is right
+        let ([x, y], _) = project(&c, 90.0, 1.6, [5.0, 10.0, 10.0]).unwrap();
+        assert!((x - 1.05).abs() < 1e-5 && y.abs() < 1e-5);
+        assert!(project(&c, 90.0, 1.6, [0.0, -10.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn race_and_strike_text_stays_on_screen_wherever_the_target_is() {
+        let c = camera();
+        for a in ASPECTS {
+            for p in [[0.0, 30.0, 0.0], [90.0, 30.0, 4.0], [0.0, -30.0, 0.0], [-40.0, 41.0, 39.0], [0.1, 2.0, -3.0]] {
+                let gates = crate::race::aim(&[p, [p[0], p[1] + 30.0, p[2]], [p[0] + 30.0, p[1], p[2]]], true, 3.0);
+                let mut r = crate::race::Race::new(0, gates, true, 10, Some(599.99));
+                for done in [None, Some(3599.0)] {
+                    r.finished = done;
+                    r.started = done;
+                    let rec = Recorder::new();
+                    draw_race(&Ui::with(&rec, a), &r, &c, 1.0, true, true);
+                    assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, gate {p:?}");
+                }
+                let rec = Recorder::new();
+                draw_strike(&Ui::with(&rec, a), &StrikeView { live: false, target: Some(p), hits: 99, runs: 100 }, &c, true);
+                draw_blast(&Ui::with(&rec, a), &crate::strike::Hit { speed_kmh: 188.0, miss: Some(388.0) }, 1.0);
+                assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, target {p:?}");
             }
         }
     }

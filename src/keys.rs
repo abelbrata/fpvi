@@ -35,6 +35,12 @@ impl Combo {
         (c.vk != 0).then_some(c)
     }
 
+    /// Like `matches`, for a flight: the game does not see the keyboard then, and Windows' own key state may
+    /// miss Ctrl. Alt comes with the key itself, so Alt and the letter are enough for a Ctrl+Alt combo.
+    pub fn matches_loosely(&self, vk: u32, m: Mods) -> bool {
+        self.matches(vk, m) || (self.vk == vk && self.ctrl && self.alt && m.alt && self.shift == m.shift)
+    }
+
     pub fn matches(&self, vk: u32, m: Mods) -> bool {
         self.vk == vk && self.ctrl == m.ctrl && self.alt == m.alt && self.shift == m.shift
     }

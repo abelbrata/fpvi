@@ -1,5 +1,6 @@
 //! Draws the mod's screens to SVG with the code the game uses, to look at them without the game.
 //!   cargo run --release --example uishot -- <folder>
+use fpvi::race;
 use fpvi::fpv::{DRONE_ARMED, Frame};
 use fpvi::menu::{Id, Menu};
 use fpvi::preview::{H, Preview, W};
@@ -38,6 +39,11 @@ impl Sink for Svg {
             let id = *self.n.borrow();
             let _ = writeln!(s, "<linearGradient id='g{id}' x1='0' x2='0' y1='0' y2='1'><stop offset='0' stop-color='{}' stop-opacity='{}'/><stop offset='1' stop-color='{}' stop-opacity='{}'/></linearGradient><rect x='{x}' y='{y}' width='{w}' height='{h}' rx='{r}' fill='url(#g{id})'/>", col(t), op(t), col(b), op(b));
         }
+        true
+    }
+    fn poly(&self, p: &[[f32; 2]], c: u32) -> bool {
+        let pts: Vec<String> = p.iter().map(|[x, y]| format!("{:.1},{:.1}", x * self.w, y * self.h)).collect();
+        let _ = writeln!(self.s.borrow_mut(), "<polygon points='{}' fill='{}' fill-opacity='{}'/>", pts.join(" "), col(c), op(c));
         true
     }
     fn text(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32) {
@@ -135,7 +141,8 @@ fn main() {
         ("drone_whoop", 1920.0, Id::Drone(0), false, true),
         ("drone_5", 1920.0, Id::Drone(4), false, false),
         ("view", 1920.0, Id::Hud, false, true),
-        ("audio", 1920.0, Id::Volume, false, true),
+        ("race", 1920.0, Id::Arena, false, true),
+        ("kamikaze", 1920.0, Id::Strike, false, true),
         ("narrow", 1080.0, Id::Drone(2), false, true),
     ] {
         let mut m = Menu::new(&values);
@@ -145,7 +152,7 @@ fn main() {
             p.motion.update(0.03, radio.then_some([ch[0], ch[1], ch[2], ch[3]]));
         }
         p.render(drones::get(m.shown_drone()));
-        shot(name, w, 1080.0, &|ui| screens::draw_menu(ui, &m, flying, radio.then_some(&live), &DroneView { texture: Some(1) }), png(&p.pixels));
+        shot(name, w, 1080.0, &|ui| screens::draw_menu(ui, &m, flying, radio.then_some(&live), &DroneView { texture: Some(1), best: Some(41.27) }), png(&p.pixels));
     }
     let mut fr = Frame::zeroed();
     fr.battery.voltage = 24.1;
@@ -158,4 +165,28 @@ fn main() {
     fr.flags = DRONE_ARMED;
     fr.channels[..10].copy_from_slice(&ch);
     shot("hud", 1920.0, 1080.0, &|ui| screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None), String::new());
+
+    // The courses, for the maps on the web page.
+    let maps: Vec<String> = race::ARENAS.iter().map(|a| {
+        let at: Vec<String> = race::places(a, [0.0, 0.0]).iter().map(|(p, _)| format!("{:.1},{:.1}", p[0], p[1])).collect();
+        format!("{}|{}|{}|{}|{}|{}", a.id, a.name, a.kind, a.circuit, at.join(" "), a.about)
+    }).collect();
+    std::fs::write(std::path::Path::new(&dir).join("courses.txt"), maps.join("\n")).unwrap();
+
+    // A race and a kamikaze run, seen from a drone that looks north.
+    let mut cam: fpvi::fpv::Camera = unsafe { std::mem::zeroed() };
+    (cam.forward, cam.right, cam.up, cam.fov_y_degrees) = ([0.0, 0.990, -0.139], [1.0, 0.0, 0.0], [0.0, 0.139, 0.990], 95.0);
+    cam.position = [0.0, 0.0, 9.0];
+    let gates = race::aim(&[[-20.0, -20.0, 6.0], [2.5, 11.0, 6.5], [13.0, 34.0, 7.0], [30.0, 50.0, 6.0]], true, 3.0);
+    let mut r = race::Race::new(0, gates, true, 3, Some(41.27));
+    (r.started, r.lap_start, r.lap, r.next, r.last_lap) = (Some(20.0), 62.9, 1, 1, Some(42.9));
+    shot("race_hud", 1920.0, 1080.0, &|ui| {
+        screens::draw_race(ui, &r, &cam, 83.0, false, true);
+        screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None);
+    }, String::new());
+    let s = screens::StrikeView { live: true, target: Some([4.0, 38.0, 0.5]), hits: 3, runs: 5 };
+    shot("strike_hud", 1920.0, 1080.0, &|ui| {
+        screens::draw_strike(ui, &s, &cam, true);
+        screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None);
+    }, String::new());
 }

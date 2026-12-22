@@ -9,6 +9,21 @@ use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress
 
 pub const BLOCK_KEYBOARD: u32 = 1;
 pub const BLOCK_PAD_NAV: u32 = 2;
+/// Clicks and the wheel, and mouse moves too while the runner pins the cursor for its camera.
+pub const BLOCK_MOUSE: u32 = 4 | 8;
+
+/// ViceHook's VhMouse: the cursor in 0..1 of the window, buttons (bit 0 left, 1 right), wheel total.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Mouse {
+    size: u32,
+    pub x: f32,
+    pub y: f32,
+    pub inside: i32,
+    pub buttons: u32,
+    pub wheel: i32,
+}
+const _: () = assert!(std::mem::size_of::<Mouse>() == 24);
 
 pub type KeyHandler = unsafe extern "C" fn(key: u32, repeats: u16, scan: u8, ext: i32, alt: i32, was_down: i32, up_now: i32);
 pub type ScriptMain = unsafe extern "C" fn();
@@ -36,7 +51,11 @@ pub struct Hook {
     draw_image: Option<unsafe extern "C" fn(i32, f32, f32, f32, f32, f32)>,
     draw_gradient: Option<unsafe extern "C" fn(f32, f32, f32, f32, u32, u32, i32, f32, f32)>,
     draw_text_font: Option<unsafe extern "C" fn(*const c_char, f32, f32, f32, u32, i32, i32)>,
+    draw_poly: Option<unsafe extern "C" fn(*const f32, i32, u32)>,
+    mouse_state: Option<unsafe extern "C" fn(*mut Mouse) -> i32>,
     unload_register: Option<unsafe extern "C" fn(HMODULE, ScriptMain)>,
+    native_exists: Option<unsafe extern "C" fn(u64) -> i32>,
+    world_all: Option<unsafe extern "C" fn(i32, *mut Entity, i32) -> i32>,
     game_image: Option<unsafe extern "C" fn(*mut usize) -> *const u8>,
     mem_read: Option<unsafe extern "C" fn(*const u8, *mut u8, usize) -> i32>,
 }
@@ -99,7 +118,11 @@ pub fn load() -> Result<&'static Hook, String> {
         draw_image: opt!(lib, "drawImage"),
         draw_gradient: opt!(lib, "drawGradient"),
         draw_text_font: opt!(lib, "drawTextFont"),
+        draw_poly: opt!(lib, "drawPoly"),
+        mouse_state: opt!(lib, "getMouseState"),
         unload_register: opt!(lib, "unloadHandlerRegister"),
+        native_exists: opt!(lib, "nativeExists"),
+        world_all: opt!(lib, "worldGetAll"),
         game_image: opt!(lib, "getGameImage"),
         mem_read: opt!(lib, "memRead"),
     };
@@ -157,6 +180,19 @@ impl Hook {
         }
     }
 
+    /// The mouse over the game's window. None while the window is not in front.
+    pub fn mouse(&self) -> Option<Mouse> {
+        let mut m = Mouse { size: 24, ..Default::default() };
+        (unsafe { self.mouse_state?(&mut m) } != 0).then_some(m)
+    }
+
+    /// A filled polygon, points in 0..1 of the window. False when this ViceHook cannot draw it.
+    pub fn poly(&self, xy: &[[f32; 2]], rgba: u32) -> bool {
+        let Some(f) = self.draw_poly else { return false };
+        unsafe { f(xy.as_ptr().cast(), xy.len() as i32, rgba) }
+        true
+    }
+
     pub fn release_texture(&self, id: i32) {
         if let Some(f) = self.texture_release {
             unsafe { f(id) }
@@ -193,6 +229,20 @@ impl Hook {
         if let Some(r) = self.unload_register {
             unsafe { r(module, f) }
         }
+    }
+
+    /// Whether the running game has this native.
+    pub fn has_native(&self, id: u64) -> bool {
+        self.native_exists.is_some_and(|f| unsafe { f(id) != 0 })
+    }
+
+    /// Every vehicle the game has now (up to 700). Script fiber only.
+    pub fn vehicles(&self) -> Vec<Entity> {
+        let Some(f) = self.world_all else { return Vec::new() };
+        let mut v = vec![Entity::default(); 700];
+        let n = unsafe { f(1, v.as_mut_ptr(), v.len() as i32) }.max(0) as usize;
+        v.truncate(n);
+        v
     }
 
     /// Start and size of the game's image.
@@ -245,6 +295,7 @@ pub fn unpack_v3(c: [u64; 4]) -> [f32; 3] {
     [f32::from_bits(c[0] as u32), f32::from_bits((c[0] >> 32) as u32), f32::from_bits(c[1] as u32)]
 }
 
+#[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Entity(pub u64, pub u64);
 

@@ -35,6 +35,10 @@ pub const ACT_SETSTART: u32 = 1 << 14;
 pub const ACT_TAB_PREV: u32 = 1 << 15;
 pub const ACT_TAB_NEXT: u32 = 1 << 16;
 pub const ACT_HUD: u32 = 1 << 17;
+/// Back to the last gate in a race, else the same as a reset.
+pub const ACT_CHECK: u32 = 1 << 18;
+/// Set off the kamikaze charge.
+pub const ACT_BOOM: u32 = 1 << 19;
 
 /// Actions waiting for the script fiber.
 static PENDING: AtomicU32 = AtomicU32::new(0);
@@ -90,6 +94,31 @@ pub fn attach_api(api: &'static Api) {
     let _ = API.set(api);
 }
 
+/// When Ctrl, Alt and Shift last went down according to the key events themselves (0 = up).
+/// In flight `GetAsyncKeyState` often does not see them, and every Ctrl+Alt shortcut was dead.
+static HELD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+/// A release can get lost (focus change), so a held modifier is only believed this long.
+const HELD_MS: u64 = 5000;
+
+fn track_modifier(key: u32, up: bool, now: u64) {
+    let n = match key {
+        0x11 | 0xA2 | 0xA3 => 0,
+        0x12 | 0xA4 | 0xA5 => 1,
+        0x10 | 0xA0 | 0xA1 => 2,
+        _ => return,
+    };
+    HELD[n].store(if up { 0 } else { now }, Ordering::Relaxed);
+}
+
+/// What the key events say is held, added to `m`.
+fn with_tracked(m: Mods, now: u64) -> Mods {
+    let on = |n: usize| {
+        let t = HELD[n].load(Ordering::Relaxed);
+        t != 0 && now.saturating_sub(t) < HELD_MS
+    };
+    Mods { ctrl: m.ctrl || on(0), alt: m.alt || on(1), shift: m.shift || on(2) }
+}
+
 fn modifiers() -> Mods {
     let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000 != 0;
     Mods { ctrl: down(VK_CONTROL), alt: down(VK_MENU), shift: down(VK_SHIFT) }
@@ -142,11 +171,13 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
     let flying = FLYING.load(Ordering::Relaxed);
     let up = up_now != 0;
     let first_press = is_new_press(key, up, was_down != 0);
-    let mut mods = modifiers();
+    track_modifier(key, up, now_ms());
+    let seen = modifiers();
+    let mut mods = with_tracked(seen, now_ms());
     mods.alt |= alt != 0;
     let modifier = matches!(key, 0x10..=0x12 | 0xA0..=0xA5);
-    if first_press && !modifier && mods.ctrl && mods.alt {
-        crate::log!("key: ctrl+alt+{key:#x} flying {flying}");
+    if first_press && !modifier && (mods.ctrl || mods.alt) {
+        crate::log!("key: {key:#x} ctrl {} alt {} shift {} (Windows says {} {} {}), flying {flying}", mods.ctrl, mods.alt, mods.shift, seen.ctrl, seen.alt, seen.shift);
     }
 
     let menu = MENU.load(Ordering::Relaxed);
@@ -190,27 +221,32 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
             let set = |bit: u32| {
                 PENDING.fetch_or(bit, Ordering::AcqRel);
             };
-            if cfg.key_menu.matches(key, mods) {
+            let hit = |c: &crate::keys::Combo| if flying { c.matches_loosely(key, mods) } else { c.matches(key, mods) };
+            // The plain flight keys go by what Windows says too: a Ctrl whose release got lost must not kill them.
+            let plain = |c: &crate::keys::Combo| c.matches(key, mods) || c.matches(key, seen);
+            if hit(&cfg.key_menu) || (flying && plain(&cfg.key_flymenu)) {
                 set(ACT_MENU)
-            } else if cfg.key_fly.matches(key, mods) {
+            } else if hit(&cfg.key_fly) || (flying && !menu && plain(&cfg.key_land)) {
                 set(ACT_FLY)
-            } else if cfg.key_reset.matches(key, mods) {
+            } else if hit(&cfg.key_reset) {
                 set(ACT_RESET)
-            } else if cfg.key_calibrate.matches(key, mods) {
+            } else if hit(&cfg.key_calibrate) {
                 set(ACT_CALIB)
-            } else if cfg.key_setstart.matches(key, mods) {
+            } else if hit(&cfg.key_setstart) {
                 set(ACT_SETSTART)
             } else if flying && !menu {
-                if cfg.key_camera.matches(key, mods) {
+                if plain(&cfg.key_camera) {
                     set(ACT_CAMERA)
-                } else if cfg.key_respawn.matches(key, mods) {
-                    set(ACT_RESET)
-                } else if cfg.key_move.matches(key, mods) {
+                } else if plain(&cfg.key_respawn) {
+                    set(ACT_CHECK)
+                } else if plain(&cfg.key_move) {
                     set(ACT_MOVE)
-                } else if cfg.key_props.matches(key, mods) {
+                } else if plain(&cfg.key_props) {
                     set(ACT_PROPS)
-                } else if cfg.key_hud.matches(key, mods) {
+                } else if plain(&cfg.key_hud) {
                     set(ACT_HUD)
+                } else if plain(&cfg.key_detonate) {
+                    set(ACT_BOOM)
                 }
             }
         }
@@ -322,6 +358,24 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
 #[cfg(test)]
 mod press_tests {
     use super::*;
+
+    #[test]
+    fn modifiers_are_known_from_the_key_events_when_windows_does_not_see_them() {
+        use crate::keys::Combo;
+        let none = Mods::default();
+        let menu = Combo::parse("ctrl+alt+d").unwrap();
+        track_modifier(0xA2, false, 1000);
+        track_modifier(0x12, false, 1100);
+        let m = with_tracked(none, 1200);
+        assert!(m.ctrl && m.alt && !m.shift && menu.matches(0x44, m));
+        track_modifier(0xA2, true, 1300);
+        let m = with_tracked(none, 1400);
+        assert!(!m.ctrl && !menu.matches(0x44, m) && menu.matches_loosely(0x44, m)); // Alt+D is enough in flight
+        assert!(!menu.matches_loosely(0x44, none)); // but D alone is roll
+        assert_eq!(with_tracked(none, 1100 + HELD_MS), none); // a lost release does not stick
+        track_modifier(0x12, true, 1500);
+        assert_eq!(with_tracked(none, 1500), none);
+    }
 
     #[test]
     fn a_held_key_is_one_press_but_a_lost_release_does_not_block_it_forever() {

@@ -32,6 +32,14 @@ pub fn aspect() -> f32 {
     16.0 / 9.0
 }
 
+/// True when Windows shows its own cursor, so the menu does not draw a second one.
+pub fn system_cursor() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CURSOR_SHOWING, CURSORINFO, GetCursorInfo};
+    let mut c: CURSORINFO = unsafe { std::mem::zeroed() };
+    c.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
+    unsafe { GetCursorInfo(&mut c) != 0 && c.flags & CURSOR_SHOWING != 0 }
+}
+
 /// Where drawing goes: ViceHook's overlay in the game, a recorder in tests.
 pub trait Sink {
     fn rect(&self, x: f32, y: f32, w: f32, h: f32, c: u32);
@@ -43,6 +51,10 @@ pub trait Sink {
     /// `text` in one of ViceHook's fonts (2 bold condensed, 3 semibold semicondensed).
     #[allow(clippy::too_many_arguments)]
     fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, font: i32);
+    /// A filled polygon. False when it cannot be drawn.
+    fn poly(&self, _xy: &[[f32; 2]], _c: u32) -> bool {
+        false
+    }
     /// A texture made earlier.
     fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32);
 }
@@ -59,6 +71,9 @@ impl Sink for Hook {
     }
     fn text_font(&self, s: &str, x: f32, y: f32, size: f32, c: u32, align: i32, font: i32) {
         Hook::text_font(self, s, x, y, size, c, align, font)
+    }
+    fn poly(&self, xy: &[[f32; 2]], c: u32) -> bool {
+        Hook::poly(self, xy, c)
     }
     fn image(&self, id: i32, x: f32, y: f32, w: f32, h: f32) {
         Hook::image(self, id, x, y, w, h)
@@ -148,6 +163,30 @@ impl<'a> Ui<'a> {
 
     pub fn image(&self, id: i32, x: f32, y: f32, w: f32, hh: f32) {
         self.sink.image(id, x / self.a, y, w / self.a, hh);
+    }
+
+    /// A filled polygon, nothing on an old ViceHook.
+    pub fn poly(&self, p: &[[f32; 2]], c: u32) {
+        let q: Vec<[f32; 2]> = p.iter().map(|[x, y]| [x / self.a, *y]).collect();
+        self.sink.poly(&q, c);
+    }
+
+    /// A line of thickness `w`.
+    pub fn line(&self, a: [f32; 2], b: [f32; 2], w: f32, c: u32) {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l = dx.hypot(dy).max(1e-6);
+        let (nx, ny) = (-dy / l * w / 2.0, dx / l * w / 2.0);
+        self.poly(&[[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]], c);
+    }
+
+    /// The menu's mouse pointer: a white arrow with a dark edge, its tip at (`x`, `y`).
+    pub fn pointer(&self, x: f32, y: f32) {
+        const EDGE: [[f32; 2]; 7] = [[-0.0015, -0.0035], [-0.0015, 0.0290], [0.0060, 0.0225], [0.0100, 0.0325], [0.0160, 0.0300], [0.0118, 0.0205], [0.0215, 0.0200]];
+        const FILL: [[f32; 2]; 7] = [[0.0, 0.0], [0.0, 0.0255], [0.0065, 0.0198], [0.0108, 0.0302], [0.0140, 0.0288], [0.0096, 0.0186], [0.0180, 0.0182]];
+        let at = |p: [[f32; 2]; 7]| p.map(|[px, py]| [(x + px) / self.a, y + py]);
+        if !self.sink.poly(&at(EDGE), 0x0b0f14ff) || !self.sink.poly(&at(FILL), TEXT) {
+            self.round(x - 0.005, y - 0.005, 0.010, 0.010, 0.005, TEXT);
+        }
     }
 
     /// `align`: 0 left, 1 centre, 2 right of `x`.

@@ -5,7 +5,7 @@
 use crate::fpv::Api;
 use crate::game::Grab;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::JoinHandle;
 use windows_sys::Win32::Foundation::CloseHandle;
 use windows_sys::Win32::Media::Audio::{
@@ -28,6 +28,36 @@ pub fn to_pcm(src: &[f32], dst: &mut [i16]) {
         let v = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
         *d = (v * 32767.0) as i16;
     }
+}
+
+/// A beep waiting to be mixed in: pitch in Hz, and how many samples are left of it.
+static BEEP_HZ: AtomicU32 = AtomicU32::new(0);
+static BEEP_LEFT: AtomicU32 = AtomicU32::new(0);
+
+/// A short tone over the motors (race gates). Silent when the mod's sound is off.
+pub fn beep(hz: u32, ms: u32) {
+    BEEP_HZ.store(hz, Ordering::Relaxed);
+    BEEP_LEFT.store(RATE * ms / 1000, Ordering::Relaxed);
+}
+
+/// Adds the waiting beep to stereo samples. `phase` carries on between buffers.
+fn mix_beep(mix: &mut [f32], phase: &mut f32, volume: f32) {
+    let left = BEEP_LEFT.load(Ordering::Relaxed);
+    if left == 0 {
+        *phase = 0.0;
+        return;
+    }
+    let step = BEEP_HZ.load(Ordering::Relaxed) as f32 / RATE as f32 * std::f32::consts::TAU;
+    let frames = (mix.len() / 2).min(left as usize);
+    for (n, s) in mix.chunks_exact_mut(2).take(frames).enumerate() {
+        let fade = ((left as usize - n) as f32 / 400.0).min(1.0);
+        let v = phase.sin() * 0.22 * volume * fade;
+        s[0] += v;
+        s[1] += v;
+        *phase = (*phase + step) % std::f32::consts::TAU;
+    }
+    // A beep started meanwhile is not cut short.
+    let _ = BEEP_LEFT.compare_exchange(left, left - frames as u32, Ordering::Relaxed, Ordering::Relaxed);
 }
 
 /// Starts the sound thread. Does nothing if it already runs.
@@ -86,12 +116,14 @@ fn run(api: &'static Api) {
             h.dwFlags |= WHDR_DONE; // free to fill
         }
         let mut mix = vec![0.0f32; FRAMES * CHANNELS as usize];
+        let mut phase = 0.0;
         while RUN.load(Ordering::Acquire) {
             for (h, buf) in hdr.iter_mut().zip(pcm.iter_mut()) {
                 if h.dwFlags & WHDR_DONE == 0 {
                     continue;
                 }
                 (api.fpv_audio_read)(mix.as_mut_ptr(), FRAMES as u32);
+                mix_beep(&mut mix, &mut phase, crate::settings::volume());
                 to_pcm(&mix, buf);
                 h.dwFlags &= !WHDR_DONE;
                 waveOutWrite(out, h, std::mem::size_of::<WAVEHDR>() as u32);
@@ -110,6 +142,21 @@ fn run(api: &'static Api) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_beep_is_heard_and_ends() {
+        beep(1000, 20); // 882 frames
+        let (mut mix, mut phase) = ([0.0f32; 1024], 0.0);
+        mix_beep(&mut mix, &mut phase, 1.0);
+        assert!(mix.iter().any(|v| v.abs() > 0.15) && mix.iter().all(|v| v.abs() < 0.3));
+        mix = [0.0; 1024];
+        mix_beep(&mut mix, &mut phase, 1.0);
+        assert!(mix[0] != 0.0 || mix[2] != 0.0);
+        assert_eq!(mix[800..], [0.0; 224]);
+        mix = [0.0; 1024];
+        mix_beep(&mut mix, &mut phase, 1.0);
+        assert_eq!(mix, [0.0; 1024]);
+    }
 
     #[test]
     fn pcm_conversion_clamps_and_cleans() {

@@ -93,6 +93,25 @@ fn main() {
                 println!("{} swapped in flight: {:18} waited={waited} armed={} z={:.1} {}", if ok { "ok  " } else { "FAIL" }, d.file, frame.armed(), frame.position[2], frame.arming_text());
             }
         }
+        // The menu pauses the drone in the air: it must hang still, stay armed and fly on.
+        let up = [0.0, 0.0, 0.1, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
+        unsafe {
+            (api.fpv_drone_repair)(drone);
+            (api.fpv_drone_reset)(drone, &[0.0; 3], &[0.0, 0.0, 0.0, 1.0]);
+        }
+        fly(&api, drone, &mut frame, 1.2, [0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        fly(&api, drone, &mut frame, 0.3, [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0]);
+        fly(&api, drone, &mut frame, 0.6, up);
+        unsafe { (api.fpv_set_paused)(1) };
+        fly(&api, drone, &mut frame, 0.1, up);
+        let z = frame.position[2];
+        fly(&api, drone, &mut frame, 1.5, up);
+        let still = (frame.position[2] - z).abs() < 0.01;
+        unsafe { (api.fpv_set_paused)(0) };
+        fly(&api, drone, &mut frame, 0.5, up);
+        let ok = still && frame.armed() && frame.position[2] > z + 0.3;
+        bad += !ok as u32;
+        println!("{} paused in the air: still={still} armed={} z {z:.1} -> {:.1}", if ok { "ok  " } else { "FAIL" }, frame.armed(), frame.position[2]);
         unsafe {
             (api.fpv_drone_delete)(drone);
             (api.fpv_world_set_raycast_callback)(None, std::ptr::null_mut());

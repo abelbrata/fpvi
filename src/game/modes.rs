@@ -1,0 +1,507 @@
+//! The two games on top of flying: racing (arenas, gates, times) and kamikaze (charge, target, blast).
+
+use super::*;
+use crate::marker::{self, Look};
+use crate::race::{self, Event, Race};
+use crate::strike::{self, Fuse, Hit};
+use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
+
+/// The drone waits: its start is still loading, or it has just blown up.
+pub(super) static HOLD: AtomicBool = AtomicBool::new(false);
+/// An unseen platform the drone can stand on: x, y, z and radius. For starts over water and at a gate in the air.
+static PAD: RwLock<Option<[f32; 4]>> = RwLock::new(None);
+
+/// How far along a ray the platform is.
+pub(super) fn pad_hit(o: [f32; 3], d: [f32; 3], max: f32) -> Option<f32> {
+    let p = (*PAD.read().ok()?)?;
+    if d[2] >= -1e-4 || o[2] < p[2] {
+        return None;
+    }
+    let t = (p[2] - o[2]) / d[2];
+    let (x, y) = (o[0] + d[0] * t - p[0], o[1] + d[1] * t - p[1]);
+    (t <= max && x.hypot(y) <= p[3]).then_some(t)
+}
+
+fn set_pad(p: Option<[f32; 4]>) {
+    if let Ok(mut g) = PAD.write() {
+        *g = p;
+    }
+}
+
+struct Mark {
+    gate: usize,
+    id: i32,
+    look: Look,
+    /// Passed: taken away at this time.
+    until: Option<Instant>,
+}
+
+/// The race of this flight and the gates the game shows for it.
+pub struct Course {
+    race: Race,
+    marks: Vec<Mark>,
+    /// The game shows the gates. False once it refused one: FPVI draws them then.
+    game_gates: bool,
+}
+
+/// Measuring the ground for a course, gate by gate.
+pub struct Survey {
+    arena: usize,
+    pos: Vec<[f32; 3]>,
+    fixed: Vec<bool>,
+    /// The gate being measured, then the leg being checked.
+    i: usize,
+    legs: bool,
+    ground: Option<f32>,
+    waited: f32,
+    last: Instant,
+}
+
+impl Survey {
+    pub(super) fn arena(&self) -> usize {
+        self.arena
+    }
+}
+
+/// Kamikaze mode between flights: the score, and which target is next.
+#[derive(Default)]
+pub struct Strike {
+    fuse: Fuse,
+    target: Option<(Entity, [f32; 3])>,
+    looked: Option<Instant>,
+    turn: usize,
+    hits: u32,
+    runs: u32,
+    switch: bool,
+}
+
+pub(super) struct Boom {
+    since: Instant,
+    cam: [f32; 3],
+    at: [f32; 3],
+    hit: Hit,
+}
+
+fn unit(v: [f32; 3]) -> [f32; 3] {
+    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-4);
+    v.map(|x| x / l)
+}
+
+/// A level camera at `from` looking at `to`.
+fn look_at(from: [f32; 3], to: [f32; 3]) -> Camera {
+    let f = unit([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
+    let r = unit([f[1], -f[0], 0.0]);
+    let up = [r[1] * f[2], -r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    let mut c: Camera = unsafe { std::mem::zeroed() };
+    (c.position, c.forward, c.right, c.up, c.fov_y_degrees) = (from, f, r, up, 60.0);
+    c
+}
+
+impl Game {
+    // ---- racing -------------------------------------------------------------------------------
+
+    pub(super) fn racing(&self) -> bool {
+        self.course.grab().is_some()
+    }
+
+    fn best_file(&self) -> std::path::PathBuf {
+        self.mod_dir.join("best-laps.txt")
+    }
+
+    pub(super) fn best_of(&self, arena: i32) -> Option<f64> {
+        race::read_best(&std::fs::read_to_string(self.best_file()).unwrap_or_default(), race::arena(arena).id)
+    }
+
+    fn save_best(&self, arena: usize, t: f64) {
+        let old = std::fs::read_to_string(self.best_file()).unwrap_or_else(|_| "# FPVI: best lap per arena, in seconds\n".into());
+        let new = crate::config::update_ini(&old, &[(race::ARENAS[arena].id.to_string(), format!("{t:.3}"))]);
+        if let Err(e) = std::fs::write(self.best_file(), new) {
+            log!("cannot save the best lap: {e}");
+        }
+    }
+
+    /// Goes to the chosen arena: the map loads around each gate in turn, then the drone starts there.
+    pub(super) fn start_race(&self, h: &Hook) {
+        let ped = nat::player_ped(h);
+        if !ped.valid() || nat::is_dead(h, ped) {
+            h.notify("FPVI: wait until your character is back, then race");
+            return;
+        }
+        if self.ensure_api(h).is_none() {
+            return;
+        }
+        // Already in the air: that flight ends, and the player stays held for the next one.
+        self.end_flight(h);
+        let n = settings::ARENA.load(Ordering::Relaxed).clamp(0, race::ARENAS.len() as i32 - 1) as usize;
+        let a = &race::ARENAS[n];
+        let p = nat::entity_coords(h, ped);
+        IGNORE_A.store(ped.0, Ordering::Relaxed);
+        IGNORE_B.store(ped.1, Ordering::Relaxed);
+        hold(h, ped, nat::vehicle_of(h, ped), true);
+        let places = race::places(a, [p[0], p[1]]);
+        let survey = Survey {
+            arena: n,
+            // Heights still to be measured start as the wanted distance above the ground.
+            pos: places.iter().map(|(q, z)| [q[0], q[1], z.unwrap_or_else(|h| h)]).collect(),
+            fixed: places.iter().map(|(_, z)| z.is_ok()).collect(),
+            i: 0,
+            legs: false,
+            ground: a.center.is_none().then_some(p[2] - 1.0),
+            waited: 0.0,
+            last: Instant::now(),
+        };
+        *self.pending.grab() = Some(Pending::Race(survey));
+        BUSY.store(true, Ordering::Release);
+        log!("race: loading {}", a.name);
+    }
+
+    /// One frame of measuring. None while it goes on, else whether the course could be laid out.
+    pub(super) fn survey_tick(&self, h: &Hook, s: &mut Survey, ped: Entity) -> Option<Option<(Point, Vec<race::Gate>)>> {
+        let a = &race::ARENAS[s.arena];
+        let n = s.pos.len();
+        s.waited += s.last.elapsed().as_secs_f32().min(0.25);
+        s.last = Instant::now();
+        let ui = Ui::new(h);
+        let done = if s.legs { n + s.i } else { s.i };
+        screens::draw_loading(&ui, a.name, done as f32 / (2 * n) as f32);
+        // The first place loads from far away, its neighbours come with it.
+        let patience = if s.i == 0 && !s.legs { spawn::STREAM_TIMEOUT } else { 2.5 };
+        let ground = |x: f32, y: f32, top: f32| {
+            let solid = nat::line_probe(h, [x, y, top], [x, y, -60.0], ped).map(|g| g.end[2]);
+            let water = nat::water_height(h, [x, y, 60.0]).filter(|w| solid.is_none_or(|z| *w > z));
+            (solid, water)
+        };
+
+        // Many gates in one frame once the map is there, but never a long one.
+        for _ in 0..4 {
+            if !s.legs {
+                if s.i == n {
+                    race::ease(&mut s.pos, &s.fixed, a.circuit);
+                    (s.legs, s.i, s.waited) = (true, 0, 0.0);
+                    continue;
+                }
+                if s.fixed[s.i] {
+                    s.i += 1;
+                    continue;
+                }
+                let [x, y, above] = s.pos[s.i];
+                let near = s.ground.unwrap_or(40.0);
+                nat::set_focus(h, [x, y, near + 5.0], [0.0; 3]);
+                nat::request_collision(h, [x, y, near]);
+                let (solid, water) = ground(x, y, 900.0);
+                let late = s.waited >= patience;
+                if solid.is_none() && !late {
+                    return None;
+                }
+                let Some(z) = water.or(solid).or(s.ground) else {
+                    log!("race: the map did not load at {x:.0} {y:.0}");
+                    return Some(None);
+                };
+                if late {
+                    log!("race: gate {} had no ground, using {z:.1}", s.i);
+                }
+                s.ground = Some(z);
+                s.pos[s.i][2] = z + above;
+                s.i += 1;
+                s.waited = 0.0;
+                continue;
+            }
+            let legs: Vec<(usize, usize)> = race::legs(n, a.circuit).collect();
+            if let Some(&(p, q)) = legs.get(s.i) {
+                // A leg somebody flew as written is free.
+                if a.circuit && s.fixed[p] && s.fixed[q] {
+                    s.i += 1;
+                    continue;
+                }
+                let at = s.pos[p];
+                nat::set_focus(h, at, [0.0; 3]);
+                nat::request_collision(h, at);
+                if ground(at[0], at[1], 900.0).0.is_none() && s.waited < patience {
+                    return None;
+                }
+                let before = (s.pos[p][2], s.pos[q][2]);
+                race::lift_leg(&mut s.pos, p, q, &mut |a, b| nat::line_probe(h, a, b, ped).is_none());
+                if before != (s.pos[p][2], s.pos[q][2]) {
+                    log!("race: gates {p} and {q} raised to {:.0} and {:.0}", s.pos[p][2], s.pos[q][2]);
+                }
+                s.i += 1;
+                s.waited = 0.0;
+                continue;
+            }
+            // Last, the launch place.
+            let gates = race::aim(&s.pos, a.circuit, a.radius);
+            let g = gates[0];
+            let l = g.dir[0].hypot(g.dir[1]).max(0.1);
+            let [x, y, z] = a.pad.unwrap_or([g.pos[0] - g.dir[0] / l * 10.0, g.pos[1] - g.dir[1] / l * 10.0, g.pos[2]]);
+            nat::set_focus(h, [x, y, z + 2.0], [0.0; 3]);
+            nat::request_collision(h, [x, y, z]);
+            let (solid, water) = ground(x, y, if a.pad.is_some() { z + 2.5 } else { g.pos[2] + 8.0 });
+            if solid.is_none() && s.waited < spawn::STREAM_TIMEOUT {
+                return None;
+            }
+            let stand = water.or(solid).unwrap_or(z);
+            // Water does not carry a drone, and neither does ground that never loaded.
+            set_pad((water.is_some() || solid.is_none()).then_some([x, y, stand + 0.05, 1.5]));
+            let heading = spawn::heading_of([g.pos[0] - x, g.pos[1] - y, 0.0]).unwrap_or(0.0);
+            log!("race: {} ready, start {x:.0} {y:.0} {stand:.1}, gates at {:?}", a.name, gates.iter().map(|g| g.pos.map(|v| v.round() as i32)).collect::<Vec<_>>());
+            return Some(Some((Point { pos: [x, y, stand + 0.05], heading }, gates)));
+        }
+        None
+    }
+
+    pub(super) fn begin_race(&self, h: &Hook, arena: usize, gates: Vec<race::Gate>) {
+        let a = &race::ARENAS[arena];
+        let laps = race::LAPS[settings::LAPS.load(Ordering::Relaxed).clamp(0, race::LAPS.len() as i32 - 1) as usize];
+        let race = Race::new(arena, gates, a.circuit, if a.circuit { laps } else { 1 }, self.best_of(arena as i32));
+        *self.course.grab() = Some(Course { race, marks: Vec::new(), game_gates: true });
+        h.notify("FPVI: arm, then fly through the pink gate. R: last gate, L: back to the game");
+    }
+
+    /// Takes the gates away. The flight goes on (or is over already).
+    pub(super) fn end_race(&self, h: &Hook) {
+        set_pad(None);
+        if let Some(c) = self.course.grab().take() {
+            c.marks.iter().for_each(|m| marker::remove(h, m.id));
+            log!("race: over");
+        }
+    }
+
+    /// Back on the start line with a fresh clock.
+    pub(super) fn restart_race(&self, f: &Flight) {
+        if let Some(c) = self.course.grab().as_mut() {
+            c.race.restart();
+            set_pad(Some([f.spawn_pos[0], f.spawn_pos[1], f.spawn_pos[2], 1.5]));
+        }
+    }
+
+    /// Where R goes: just past the last gate while the clock runs. None: the start.
+    pub(super) fn checkpoint(&self) -> Option<Point> {
+        let mut g = self.course.grab();
+        let r = &mut g.as_mut()?.race;
+        let gate = r.gates[r.checkpoint()?];
+        r.moved();
+        let to = r.target()?.pos;
+        let p = [gate.pos[0] + gate.dir[0] * 1.5, gate.pos[1] + gate.dir[1] * 1.5, gate.pos[2] - gate.radius * 0.6];
+        set_pad(Some([p[0], p[1], p[2], 0.8]));
+        Some(Point { pos: p, heading: spawn::heading_of([to[0] - p[0], to[1] - p[1], 0.0]).unwrap_or(0.0) })
+    }
+
+    pub(super) fn race_tick(&self, h: &Hook, frame: &Frame, cam: &Camera) {
+        let mut g = self.course.grab();
+        let Some(c) = g.as_mut() else { return };
+        let t = frame.sim_time;
+        // The platform is for starting: once the drone is off, nobody shall bump into it.
+        if let Some(p) = PAD.read().ok().and_then(|p| *p) {
+            if spawn::distance([p[0], p[1], p[2]], frame.position) > 6.0 {
+                set_pad(None);
+            }
+        }
+        let passed = c.race.next;
+        let event = c.race.update(frame.position, t);
+        match event {
+            Event::None => {}
+            Event::Start | Event::Gate => audio::beep(if event == Event::Start { 1320 } else { 880 }, 110),
+            Event::Lap(time) | Event::Finish(time) => {
+                audio::beep(if c.race.record { 1760 } else { 1100 }, 400);
+                log!("race: {event:?} (lap or run {time:.2} s, record {})", c.race.record);
+                if c.race.record {
+                    if let Some(best) = c.race.best {
+                        self.save_best(c.race.arena, best);
+                    }
+                }
+            }
+        }
+        if event != Event::None {
+            for m in c.marks.iter_mut().filter(|m| m.gate == passed && m.until.is_none()) {
+                marker::set_look(h, m.id, Look::Passed);
+                m.until = Some(Instant::now() + std::time::Duration::from_secs(1));
+            }
+        }
+        self.show_gates(h, c);
+        screens::draw_race(&Ui::new(h), &c.race, cam, t, c.game_gates, settings::HUD.load(Ordering::Relaxed));
+    }
+
+    /// Keeps the game's gates in step with the race: the next one pink, the one after it grey.
+    fn show_gates(&self, h: &Hook, c: &mut Course) {
+        if !c.game_gates {
+            return;
+        }
+        let n = c.race.gates.len();
+        let next = c.race.target().map(|_| c.race.next);
+        let after = c.race.after().map(|_| (c.race.next + 1) % n);
+        c.marks.retain_mut(|m| {
+            let gone = match m.until {
+                Some(t) => Instant::now() >= t,
+                None => Some(m.gate) != next && Some(m.gate) != after,
+            };
+            if gone {
+                marker::remove(h, m.id);
+            }
+            !gone
+        });
+        for (gate, look) in [(next, Look::Next), (after, Look::Later)] {
+            let Some(gate) = gate else { continue };
+            if let Some(m) = c.marks.iter_mut().find(|m| m.gate == gate && m.until.is_none()) {
+                if m.look != look {
+                    marker::set_look(h, m.id, look);
+                    m.look = look;
+                }
+                continue;
+            }
+            let g = &c.race.gates;
+            let finish = !c.race.circuit && gate == n - 1;
+            match marker::create(h, &g[gate], g[(gate + n - 1) % n].pos, g[(gate + 1) % n].pos, finish) {
+                Some(id) => {
+                    marker::set_look(h, id, look);
+                    c.marks.push(Mark { gate, id, look, until: None });
+                }
+                None => {
+                    log!("race: FPVI draws the gates");
+                    c.marks.drain(..).for_each(|m| marker::remove(h, m.id));
+                    c.game_gates = false;
+                    return;
+                }
+            }
+        }
+    }
+
+    // ---- kamikaze -----------------------------------------------------------------------------
+
+    pub(super) fn next_target(&self) {
+        let mut s = self.strike.grab();
+        s.target = None;
+        s.looked = None;
+        s.turn += 1;
+    }
+
+    /// A new flight or a new drone: the charge is safe again.
+    pub(super) fn reset_fuse(&self) {
+        self.strike.grab().fuse.reset();
+    }
+
+    /// Follows the marked vehicle, or looks for one every two seconds.
+    fn follow_target(&self, h: &Hook, s: &mut Strike, f: &Flight) {
+        if !settings::TARGETS.load(Ordering::Relaxed) {
+            s.target = None;
+            return;
+        }
+        let drone = f.frame.position;
+        if let Some((e, p)) = s.target.as_mut() {
+            if nat::exists(h, *e) && !nat::is_dead(h, *e) {
+                *p = nat::entity_coords(h, *e);
+                if spawn::distance(*p, drone) < 700.0 {
+                    return;
+                }
+            }
+            s.target = None;
+        }
+        if s.looked.is_some_and(|t| t.elapsed().as_secs_f32() < 2.0) {
+            return;
+        }
+        s.looked = Some(Instant::now());
+        let all: Vec<(Entity, [f32; 3])> =
+            h.vehicles().into_iter().filter(|e| e.valid() && *e != f.vehicle && !nat::is_dead(h, *e)).map(|e| (e, nat::entity_coords(h, e))).collect();
+        // Never next to the player.
+        let far: Vec<f32> = all.iter().map(|(_, p)| if spawn::distance(*p, f.home) < 25.0 { f32::MAX } else { spawn::distance(*p, drone) }).collect();
+        s.target = strike::choose(&far, s.turn).map(|i| all[i]);
+        if s.target.is_some() {
+            log!("kamikaze: target marked, {} vehicles around", all.len());
+        }
+    }
+
+    /// One frame of kamikaze flying. True when the charge went off.
+    pub(super) fn strike_tick(&self, h: &Hook, f: &mut Flight, cam: &Camera, detonate: bool) -> bool {
+        if !settings::STRIKE.load(Ordering::Relaxed) || self.racing() {
+            return false;
+        }
+        let mut s = self.strike.grab();
+        self.follow_target(h, &mut s, f);
+        let live = s.fuse.update(f.frame.armed(), f.frame.sim_time, spawn::distance(f.frame.position, f.spawn_pos));
+        // The AUX3 switch, when it goes on.
+        let switch = f.frame.channels[6] > 0.5;
+        let flipped = switch && !std::mem::replace(&mut s.switch, switch);
+        let n = (f.frame.impact_count as usize).min(f.frame.impacts.len());
+        let touch = f.frame.impacts[..n].iter().filter(|i| i.speed >= strike::FUSE_SPEED).max_by(|a, b| a.speed.total_cmp(&b.speed)).copied();
+        if live && (touch.is_some() || detonate || flipped) {
+            let at = touch.map(|i| i.position).filter(|p| p.iter().all(|v| v.is_finite()) && spawn::distance(*p, f.frame.position) < 20.0).unwrap_or(f.frame.position);
+            let hit = Hit { speed_kmh: f.last_speed.max(f.frame.speed_kmh), miss: s.target.map(|(_, p)| spawn::distance(p, at)) };
+            s.runs += 1;
+            s.hits += hit.on_target() as u32;
+            drop(s);
+            self.blow_up(h, f, at, hit);
+            return true;
+        }
+        f.last_speed = f.frame.speed_kmh;
+        let view = screens::StrikeView { live, target: s.target.map(|(_, p)| p), hits: s.hits, runs: s.runs };
+        drop(s);
+        screens::draw_strike(&Ui::new(h), &view, cam, settings::HUD.load(Ordering::Relaxed));
+        false
+    }
+
+    fn blow_up(&self, h: &Hook, f: &mut Flight, at: [f32; 3], hit: Hit) {
+        for (n, [x, y]) in strike::pattern(settings::BLAST.load(Ordering::Relaxed)).iter().enumerate() {
+            nat::explode(h, [at[0] + x, at[1] + y, at[2] + 0.3], if n == 0 { 1.25 } else { 1.0 }, if n == 0 { 0.6 } else { 0.2 });
+        }
+        log!("kamikaze: blew up at {:.1} {:.1} {:.1}, {hit:?}", at[0], at[1], at[2]);
+        // Watched from where the drone came from, a little above, and never from inside a wall.
+        let v = f.frame.velocity;
+        let back = if v[0].hypot(v[1]) > 1.0 { unit([-v[0], -v[1], 0.0]) } else { let c = f.frame.camera.forward; unit([-c[0], -c[1], 0.0]) };
+        let eye = [at[0], at[1], at[2] + 1.5];
+        let want = [at[0] + back[0] * 24.0, at[1] + back[1] * 24.0, at[2] + 9.0];
+        let cam = match nat::line_probe(h, eye, want, f.ped) {
+            Some(p) => {
+                let k = ((spawn::distance(p.end, eye) - 1.0) / spawn::distance(want, eye)).clamp(0.05, 1.0);
+                [0, 1, 2].map(|i| eye[i] + (want[i] - eye[i]) * k)
+            }
+            None => want,
+        };
+        f.boom = Some(Boom { since: Instant::now(), cam, at, hit });
+        HOLD.store(true, Ordering::Release);
+    }
+
+    /// The blast from outside, then a new drone at the start. True while it owns the frame.
+    pub(super) fn boom_tick(&self, h: &Hook, f: &mut Flight, skip: bool) -> bool {
+        let Some(b) = &f.boom else { return false };
+        let age = b.since.elapsed().as_secs_f32();
+        f.stalled = 0.0;
+        f.last = Instant::now();
+        if age >= strike::WATCH || (skip && age > 0.4) {
+            f.boom = None;
+            HOLD.store(false, Ordering::Release);
+            self.next_target();
+            let start = Point { pos: f.spawn_pos, heading: f.spawn_heading() };
+            self.put_drone(h, f, start);
+            return true;
+        }
+        nat::set_focus(h, b.at, [0.0; 3]);
+        self.apply_camera(h, f.cam, &look_at(b.cam, b.at));
+        screens::draw_blast(&Ui::new(h), &b.hit, age);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_blast_camera_looks_at_the_blast_and_stands_level() {
+        let c = look_at([0.0, 0.0, 10.0], [0.0, 20.0, 0.0]);
+        assert!(c.forward[1] > 0.8 && c.forward[2] < -0.4);
+        assert!(c.right[0] > 0.999 && c.up[2] > 0.8 && c.up[1] > 0.4);
+        let e = basis_to_euler(c.forward, c.up, c.right);
+        assert!(e[0] < -0.4 && e[1].abs() < 1e-4 && e[2].abs() < 1e-4);
+    }
+
+    #[test]
+    fn the_platform_only_stops_what_falls_on_it() {
+        set_pad(Some([10.0, 10.0, 5.0, 1.0]));
+        assert_eq!(pad_hit([10.0, 10.5, 7.0], [0.0, 0.0, -1.0], 5.0), Some(2.0));
+        assert_eq!(pad_hit([10.0, 10.5, 7.0], [0.0, 0.0, -1.0], 1.0), None);
+        assert_eq!(pad_hit([12.0, 10.0, 7.0], [0.0, 0.0, -1.0], 5.0), None);
+        assert_eq!(pad_hit([10.0, 10.0, 4.0], [0.0, 0.0, 1.0], 5.0), None);
+        set_pad(None);
+        assert_eq!(pad_hit([10.0, 10.0, 7.0], [0.0, 0.0, -1.0], 5.0), None);
+    }
+}

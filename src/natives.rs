@@ -22,12 +22,20 @@ const SET_CAM_COORD: u64 = 0x611B6219061182BE;
 const SET_CAM_ROT: u64 = 0xF52878E69C20597E;
 const SET_CAM_FOV: u64 = 0x77262BD6D89991A6;
 const SET_CAM_NEAR_CLIP: u64 = 0x8D59EC9B56DBFD7D;
+const IS_GAMEPLAY_CAM_RENDERING: u64 = 0xB7CB1BED799F158E;
+const GET_GAMEPLAY_CAM_COORD: u64 = 0xF467A691A6ACDFDF;
+const GET_GAMEPLAY_CAM_ROT: u64 = 0xA7D6A859FDAD2D4A;
+const GET_GAMEPLAY_CAM_FOV: u64 = 0x311391AF095691A5;
 const RENDER_SCRIPT_CAMS: u64 = 0x1B6BD1B0CCD7EE98;
 const SET_FOCUS_POS_AND_VEL: u64 = 0x99BABF1DDA091077;
 const CLEAR_FOCUS: u64 = 0x1B6C104179335083;
 const REQUEST_COLLISION_AT_COORD: u64 = 0x9D5FCC36F5C8DF0E;
 const SHAPE_TEST_LOS_PROBE: u64 = 0x5CE1AA79C886F927;
 const GET_SHAPE_TEST_RESULT: u64 = 0xAEF704E212175383;
+
+const ADD_EXPLOSION: u64 = 0x6256DACF8290A709;
+const GET_WATER_HEIGHT: u64 = 0xD77EC09603574DC0;
+const DOES_ENTITY_EXIST: u64 = 0xD1F0E9882BD42914;
 
 /// The default scripted camera type (joaat of "DEFAULT_SCRIPTED_CAMERA").
 pub const DEFAULT_SCRIPTED_CAMERA: u32 = 0x019286A9;
@@ -114,6 +122,28 @@ pub fn camera_place(h: &Hook, cam: i32, pos: [f32; 3], rot_radians: [f32; 3], fo
     h.call(SET_CAM_NEAR_CLIP, &[i(cam), f(near)]);
 }
 
+/// A camera standing exactly where the game's is, already on screen. None when the game's own
+/// camera is not the one showing (a cutscene, another mod).
+pub fn still_camera(h: &Hook) -> Option<i32> {
+    if h.call(IS_GAMEPLAY_CAM_RENDERING, &[])[0] as u32 == 0 {
+        return None;
+    }
+    let cam = create_camera(h);
+    if cam == 0 {
+        return None;
+    }
+    let p = unpack_v3(h.call(GET_GAMEPLAY_CAM_COORD, &[]));
+    let r = unpack_v3(h.call(GET_GAMEPLAY_CAM_ROT, &[i(2)]));
+    let fov = h.call(GET_GAMEPLAY_CAM_FOV, &[])[0];
+    let (p, r) = (v3(p[0], p[1], p[2]), v3(r[0], r[1], r[2]));
+    h.call(SET_CAM_COORD, &[i(cam), p[0], p[1], b(false)]);
+    h.call(SET_CAM_ROT, &[i(cam), r[0], r[1], i(2), b(false)]);
+    h.call(SET_CAM_FOV, &[i(cam), fov]);
+    camera_active(h, cam, true);
+    render_script_cams(h, true);
+    Some(cam)
+}
+
 pub fn set_focus(h: &Hook, pos: [f32; 3], vel: [f32; 3]) {
     let p = v3(pos[0], pos[1], pos[2]);
     let v = v3(vel[0], vel[1], vel[2]);
@@ -127,6 +157,24 @@ pub fn clear_focus(h: &Hook) {
 pub fn request_collision(h: &Hook, pos: [f32; 3]) {
     let p = v3(pos[0], pos[1], pos[2]);
     h.call(REQUEST_COLLISION_AT_COORD, &[p[0], p[1]]);
+}
+
+/// One of the game's ordinary explosions (type 0), heard and seen.
+pub fn explode(h: &Hook, p: [f32; 3], scale: f32, shake: f32) {
+    let v = v3(p[0], p[1], p[2]);
+    h.call(ADD_EXPLOSION, &[v[0], v[1], i(0), f(scale), b(true), b(false), f(shake)]);
+}
+
+/// The height of the water at `p`, if there is any.
+pub fn water_height(h: &Hook, p: [f32; 3]) -> Option<f32> {
+    let v = v3(p[0], p[1], p[2]);
+    let mut z = [0.0f32; 4];
+    let r = h.call(GET_WATER_HEIGHT, &[v[0], v[1], z.as_mut_ptr() as u64]);
+    (r[0] as u32 & 0xff != 0 && z[0].is_finite()).then_some(z[0])
+}
+
+pub fn exists(h: &Hook, e: Entity) -> bool {
+    h.call(DOES_ENTITY_EXIST, &[e.0, e.1])[0] as u32 & 0xff != 0
 }
 
 #[repr(C, align(16))]
