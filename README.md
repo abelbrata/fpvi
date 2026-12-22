@@ -215,19 +215,20 @@ These are libfpv's physical presets. The choice is saved as `drone.type` in `fpv
 ## Racing
 
 Open the menu, go to **RACE**, choose an arena and press **Start**. FPVI loads the map there, places the gates over the ground and puts
-your drone in front of the first one. Arm and fly through the pink gate: that starts the clock. The grey gate is the one after it.
+your drone in front of the first one. Arm and fly through the yellow gate: that starts the clock. The teal gate is the one after it.
+Gates are square frames drawn by FPVI, so you can see them through trees and buildings.
 
 | Arena | Kind | |
 |---|---|---|
-| Ocean Beach | Beach | Low along the sand and over the water's edge |
-| Capri Gazebo | Town | A tight figure for small drones, by WozFPV |
-| Tequesta Tower Dive | City | Off a skyscraper and down around it, one run |
-| West Kalaga | Mountain | Over the slopes, the gates follow the ground |
-| Grassrivers | Wetland | Long legs, low over water and reeds |
-| Vice City Airport | Speed | Wide open, for top speed |
-| Key Lento | Island | Half over land, half over the sea |
-| Port Gellhorn | Town | Over streets and roofs |
-| Around me | Anywhere | A round course where your character stands |
+| Ocean Beach Slalom | Beach | Left, right, left down the sand, then home along the water with the throttle open. |
+| Little Cuba Climb | City | Every gate is higher than the last, up past the roofs. Then one long dive back to the street. |
+| Downtown Rooftops | City | Zigzag from roof to roof between the towers. The gates sit on whatever is below them. |
+| Kalaga Crossover | Mountain | An hourglass across the slopes. You pass the middle twice, from both sides. |
+| Buckskin Arrowhead | Wetland | A huge arrowhead, low over the swamp. Two long straights and two very sharp corners. |
+| Runway Drag | Speed | A drag strip at the airport with a chicane to spoil it. Full throttle, then brake. |
+| Dalton Trefoil | Island | Three loops like a clover leaf on Dalton Island. Always turning, never the same corner. |
+| Moreau Sawmill Maze | Industrial | Short legs and tight turns at the sawmill. Made for small drones. |
+| Around me: figure eight | Anywhere | A figure eight set up where your character stands. Works in any open place. |
 
 Races have 1, 2, 3, 5 or 10 laps. **R** goes back to the last gate, **Ctrl+Alt+R** starts over, **L** ends the race and gives you your character back.
 Best laps are kept in `mods\FPVI\best-laps.txt`.
@@ -339,8 +340,7 @@ Full credits are in [THIRD_PARTY.md](THIRD_PARTY.md). In short:
   It contains [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt and Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) by **Ethan Aldrich** (MIT): the script host and the functions bound in `src/hook.rs`.
 - How this mod works (script camera, map streaming focus, collision probes, loading libfpv) was learned from Vice City FPV and gtave-fpv by **bwcon**, and gtaiv-fpv by **hammerill**.
-  FPVI is a rewrite in Rust that follows that approach. Taken over from Vice City FPV: how the game's HUD is hidden (`src/gamehud.rs`), how the game's
-  race gates are shown (`src/marker.rs`), and the places and two courses by **WozFPV** the arenas are based on (`src/race.rs`).
+  FPVI is a rewrite in Rust that follows that approach. The one thing taken over is how the game's HUD is hidden (`src/gamehud.rs`), from Vice City FPV. The race courses and gates are FPVI's own.
 - The game's function ids (natives) come from the ScriptHook VI NativeDB (CC BY 4.0), through the ViceHook SDK.
 
 FPVI is a community project and is not affiliated with the game's makers, ViceHook or libfpv.

@@ -1,7 +1,6 @@
 //! The two games on top of flying: racing (arenas, gates, times) and kamikaze (charge, target, blast).
 
 use super::*;
-use crate::marker::{self, Look};
 use crate::race::{self, Event, Race};
 use crate::strike::{self, Fuse, Hit};
 use std::sync::RwLock;
@@ -29,27 +28,15 @@ fn set_pad(p: Option<[f32; 4]>) {
     }
 }
 
-struct Mark {
-    gate: usize,
-    id: i32,
-    look: Look,
-    /// Passed: taken away at this time.
-    until: Option<Instant>,
-}
-
-/// The race of this flight and the gates the game shows for it.
+/// The race of this flight.
 pub struct Course {
     race: Race,
-    marks: Vec<Mark>,
-    /// The game shows the gates. False once it refused one: FPVI draws them then.
-    game_gates: bool,
 }
 
 /// Measuring the ground for a course, gate by gate.
 pub struct Survey {
     arena: usize,
     pos: Vec<[f32; 3]>,
-    fixed: Vec<bool>,
     /// The gate being measured, then the leg being checked.
     i: usize,
     legs: bool,
@@ -139,12 +126,10 @@ impl Game {
         IGNORE_A.store(ped.0, Ordering::Relaxed);
         IGNORE_B.store(ped.1, Ordering::Relaxed);
         hold(h, ped, nat::vehicle_of(h, ped), true);
-        let places = race::places(a, [p[0], p[1]]);
         let survey = Survey {
             arena: n,
             // Heights still to be measured start as the wanted distance above the ground.
-            pos: places.iter().map(|(q, z)| [q[0], q[1], z.unwrap_or_else(|h| h)]).collect(),
-            fixed: places.iter().map(|(_, z)| z.is_ok()).collect(),
+            pos: race::places(a, [p[0], p[1]]),
             i: 0,
             legs: false,
             ground: a.center.is_none().then_some(p[2] - 1.0),
@@ -177,12 +162,8 @@ impl Game {
         for _ in 0..4 {
             if !s.legs {
                 if s.i == n {
-                    race::ease(&mut s.pos, &s.fixed, a.circuit);
+                    race::ease(&mut s.pos, a.circuit);
                     (s.legs, s.i, s.waited) = (true, 0, 0.0);
-                    continue;
-                }
-                if s.fixed[s.i] {
-                    s.i += 1;
                     continue;
                 }
                 let [x, y, above] = s.pos[s.i];
@@ -209,11 +190,6 @@ impl Game {
             }
             let legs: Vec<(usize, usize)> = race::legs(n, a.circuit).collect();
             if let Some(&(p, q)) = legs.get(s.i) {
-                // A leg somebody flew as written is free.
-                if a.circuit && s.fixed[p] && s.fixed[q] {
-                    s.i += 1;
-                    continue;
-                }
                 let at = s.pos[p];
                 nat::set_focus(h, at, [0.0; 3]);
                 nat::request_collision(h, at);
@@ -233,10 +209,10 @@ impl Game {
             let gates = race::aim(&s.pos, a.circuit, a.radius);
             let g = gates[0];
             let l = g.dir[0].hypot(g.dir[1]).max(0.1);
-            let [x, y, z] = a.pad.unwrap_or([g.pos[0] - g.dir[0] / l * 10.0, g.pos[1] - g.dir[1] / l * 10.0, g.pos[2]]);
+            let [x, y, z] = [g.pos[0] - g.dir[0] / l * 10.0, g.pos[1] - g.dir[1] / l * 10.0, g.pos[2]];
             nat::set_focus(h, [x, y, z + 2.0], [0.0; 3]);
             nat::request_collision(h, [x, y, z]);
-            let (solid, water) = ground(x, y, if a.pad.is_some() { z + 2.5 } else { g.pos[2] + 8.0 });
+            let (solid, water) = ground(x, y, z + 8.0);
             if solid.is_none() && s.waited < spawn::STREAM_TIMEOUT {
                 return None;
             }
@@ -254,15 +230,14 @@ impl Game {
         let a = &race::ARENAS[arena];
         let laps = race::LAPS[settings::LAPS.load(Ordering::Relaxed).clamp(0, race::LAPS.len() as i32 - 1) as usize];
         let race = Race::new(arena, gates, a.circuit, if a.circuit { laps } else { 1 }, self.best_of(arena as i32));
-        *self.course.grab() = Some(Course { race, marks: Vec::new(), game_gates: true });
-        h.notify("FPVI: arm, then fly through the pink gate. R: last gate, L: back to the game");
+        *self.course.grab() = Some(Course { race });
+        h.notify("FPVI: arm, then fly through the yellow gate. R: last gate, L: back to the game");
     }
 
     /// Takes the gates away. The flight goes on (or is over already).
-    pub(super) fn end_race(&self, h: &Hook) {
+    pub(super) fn end_race(&self) {
         set_pad(None);
-        if let Some(c) = self.course.grab().take() {
-            c.marks.iter().for_each(|m| marker::remove(h, m.id));
+        if self.course.grab().take().is_some() {
             log!("race: over");
         }
     }
@@ -297,7 +272,6 @@ impl Game {
                 set_pad(None);
             }
         }
-        let passed = c.race.next;
         let event = c.race.update(frame.position, t);
         match event {
             Event::None => {}
@@ -312,58 +286,7 @@ impl Game {
                 }
             }
         }
-        if event != Event::None {
-            for m in c.marks.iter_mut().filter(|m| m.gate == passed && m.until.is_none()) {
-                marker::set_look(h, m.id, Look::Passed);
-                m.until = Some(Instant::now() + std::time::Duration::from_secs(1));
-            }
-        }
-        self.show_gates(h, c);
-        screens::draw_race(&Ui::new(h), &c.race, cam, t, c.game_gates, settings::HUD.load(Ordering::Relaxed));
-    }
-
-    /// Keeps the game's gates in step with the race: the next one pink, the one after it grey.
-    fn show_gates(&self, h: &Hook, c: &mut Course) {
-        if !c.game_gates {
-            return;
-        }
-        let n = c.race.gates.len();
-        let next = c.race.target().map(|_| c.race.next);
-        let after = c.race.after().map(|_| (c.race.next + 1) % n);
-        c.marks.retain_mut(|m| {
-            let gone = match m.until {
-                Some(t) => Instant::now() >= t,
-                None => Some(m.gate) != next && Some(m.gate) != after,
-            };
-            if gone {
-                marker::remove(h, m.id);
-            }
-            !gone
-        });
-        for (gate, look) in [(next, Look::Next), (after, Look::Later)] {
-            let Some(gate) = gate else { continue };
-            if let Some(m) = c.marks.iter_mut().find(|m| m.gate == gate && m.until.is_none()) {
-                if m.look != look {
-                    marker::set_look(h, m.id, look);
-                    m.look = look;
-                }
-                continue;
-            }
-            let g = &c.race.gates;
-            let finish = !c.race.circuit && gate == n - 1;
-            match marker::create(h, &g[gate], g[(gate + n - 1) % n].pos, g[(gate + 1) % n].pos, finish) {
-                Some(id) => {
-                    marker::set_look(h, id, look);
-                    c.marks.push(Mark { gate, id, look, until: None });
-                }
-                None => {
-                    log!("race: FPVI draws the gates");
-                    c.marks.drain(..).for_each(|m| marker::remove(h, m.id));
-                    c.game_gates = false;
-                    return;
-                }
-            }
-        }
+        screens::draw_race(&Ui::new(h), &c.race, cam, t, settings::HUD.load(Ordering::Relaxed));
     }
 
     // ---- kamikaze -----------------------------------------------------------------------------

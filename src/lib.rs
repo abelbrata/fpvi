@@ -17,7 +17,6 @@ pub mod input;
 pub mod keys;
 pub mod log;
 pub mod menu;
-pub mod marker;
 pub mod natives;
 pub mod plugin;
 pub mod preview;

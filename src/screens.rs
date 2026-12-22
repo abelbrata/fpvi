@@ -239,7 +239,7 @@ fn draw_arena_panel(ui: &Ui, ar: Area, menu: &Menu, best: Option<f64>) {
     ui.title(a.name, ar.x + ip, ar.y + 0.012, 0.030, ui::TEXT, 0, inner * 0.72);
     ui.fit(a.kind, ar.right() - ip, ar.y + 0.020, 0.013, ui::ACCENT, 2, inner * 0.26);
 
-    let p: Vec<[f32; 2]> = crate::race::places(a, [0.0, 0.0]).iter().map(|(p, _)| *p).collect();
+    let p: Vec<[f32; 2]> = crate::race::places(a, [0.0, 0.0]).iter().map(|p| [p[0], p[1]]).collect();
     let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
     for q in &p {
         for i in 0..2 {
@@ -544,35 +544,71 @@ fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, co
     ui.fit(label, cx - dx * 0.03, cy - dy * 0.03 - 0.009, 0.018, color, 1, 0.2);
 }
 
-/// A gate's ring as the overlay draws it, for game builds where the game's own gates cannot be used.
-fn draw_ring(ui: &Ui, c: &fpv::Camera, fov: f32, g: &crate::race::Gate, color: u32) {
-    const N: usize = 28;
-    let w = (g.radius * 0.09).max(0.12);
-    let on = |i: usize, r: f32| {
-        let ([x, y], _) = project(c, fov, ui.a, g.rim(i as f32 * std::f32::consts::TAU / N as f32, r))?;
+/// A square race gate: a frame on two legs, heavier at the corners, with arrows on top that point the way.
+fn draw_gate(ui: &Ui, c: &fpv::Camera, fov: f32, g: &crate::race::Gate, color: u32, next: bool) {
+    let r = g.radius;
+    let w = (r * 0.08).max(0.12);
+    let on = |(x, y): (f32, f32)| {
+        let ([x, y], _) = project(c, fov, ui.a, g.at(x, y))?;
         ((-0.5..ui.a + 0.5).contains(&x) && (-0.5..1.5).contains(&y)).then_some([x, y])
     };
-    for i in 0..N {
-        if let (Some(a), Some(b), Some(d), Some(e)) = (on(i, g.radius), on(i + 1, g.radius), on(i + 1, g.radius - w), on(i, g.radius - w)) {
-            ui.poly(&[a, b, d, e], color);
+    // Bars in short pieces, so one that leaves the screen only loses its end.
+    let bar = |x0: f32, y0: f32, x1: f32, y1: f32, color: u32| {
+        const N: usize = 6;
+        let across = x1 - x0 > y1 - y0;
+        for i in 0..N {
+            let (a, b) = (i as f32 / N as f32, (i + 1) as f32 / N as f32);
+            let q = if across {
+                let (a, b) = (x0 + (x1 - x0) * a, x0 + (x1 - x0) * b);
+                [(a, y0), (b, y0), (b, y1), (a, y1)]
+            } else {
+                let (a, b) = (y0 + (y1 - y0) * a, y0 + (y1 - y0) * b);
+                [(x0, a), (x1, a), (x1, b), (x0, b)]
+            };
+            if let [Some(p), Some(q), Some(s), Some(t)] = q.map(on) {
+                ui.poly(&[p, q, s, t], color);
+            }
+        }
+    };
+    bar(-r, r - w, r, r, color);
+    bar(-r, -r, r, -r + w, color);
+    bar(-r, -r + w, -r + w, r - w, color);
+    bar(r - w, -r + w, r, r - w, color);
+    if !next {
+        return;
+    }
+    let legs = ui::alpha(color, 0x90);
+    bar(-r, -r * 1.55, -r + w, -r, legs);
+    bar(r - w, -r * 1.55, r, -r, legs);
+    let l = r * 0.42;
+    for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        let (x, y) = (sx * (r + w), sy * (r + w));
+        bar(x.min(x - sx * l), y.min(y - sy * w), x.max(x - sx * l), y.max(y - sy * w), ui::TEXT);
+        bar(x.min(x - sx * w), y.min(y - sy * l), x.max(x - sx * w), y.max(y - sy * l), ui::TEXT);
+    }
+    // Two chevrons above the frame.
+    for n in 0..2 {
+        let (b, h) = (r * (1.20 + 0.22 * n as f32), r * 0.20);
+        for s in [-1.0, 1.0] {
+            if let [Some(p), Some(q), Some(t), Some(u)] = [(s * h * 1.6, b), (0.0, b + h), (0.0, b + h * 0.45), (s * h * 1.6, b - h * 0.55)].map(on) {
+                ui.poly(&[p, q, t, u], color);
+            }
         }
     }
 }
 
-/// The race: gates (unless the game shows its own), the way to the next one, and the clock.
-pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, own_gates: bool, text: bool) {
+/// The race: the next two gates, the way to the next one, and the clock.
+pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, text: bool) {
     let fov = c.fov_y_degrees;
-    if !own_gates {
-        if let Some(g) = r.after() {
-            draw_ring(ui, c, fov, g, ui::alpha(ui::TEXT, 0x70));
-        }
-        if let Some(g) = r.target() {
-            draw_ring(ui, c, fov, g, 0xff50b9e0);
-        }
+    if let Some(g) = r.after() {
+        draw_gate(ui, c, fov, g, ui::alpha(ui::ACCENT, 0x80), false);
+    }
+    if let Some(g) = r.target() {
+        draw_gate(ui, c, fov, g, 0xffd23fe6, true);
     }
     if let Some(g) = r.target() {
         let d = crate::spawn::distance(g.pos, c.position);
-        draw_pointer(ui, c, fov, g.pos, &format!("{d:.0} m"), 0xff7accff);
+        draw_pointer(ui, c, fov, g.pos, &format!("{d:.0} m"), 0xffd23fff);
     }
     if !text {
         return;
@@ -970,7 +1006,7 @@ mod tests {
                     r.finished = done;
                     r.started = done;
                     let rec = Recorder::new();
-                    draw_race(&Ui::with(&rec, a), &r, &c, 1.0, true, true);
+                    draw_race(&Ui::with(&rec, a), &r, &c, 1.0, true);
                     assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, gate {p:?}");
                 }
                 let rec = Recorder::new();

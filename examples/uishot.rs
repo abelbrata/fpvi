@@ -168,7 +168,7 @@ fn main() {
 
     // The courses, for the maps on the web page.
     let maps: Vec<String> = race::ARENAS.iter().map(|a| {
-        let at: Vec<String> = race::places(a, [0.0, 0.0]).iter().map(|(p, _)| format!("{:.1},{:.1}", p[0], p[1])).collect();
+        let at: Vec<String> = race::places(a, [0.0, 0.0]).iter().map(|p| format!("{:.1},{:.1}", p[0], p[1])).collect();
         format!("{}|{}|{}|{}|{}|{}", a.id, a.name, a.kind, a.circuit, at.join(" "), a.about)
     }).collect();
     std::fs::write(std::path::Path::new(&dir).join("courses.txt"), maps.join("\n")).unwrap();
@@ -181,7 +181,7 @@ fn main() {
     let mut r = race::Race::new(0, gates, true, 3, Some(41.27));
     (r.started, r.lap_start, r.lap, r.next, r.last_lap) = (Some(20.0), 62.9, 1, 1, Some(42.9));
     shot("race_hud", 1920.0, 1080.0, &|ui| {
-        screens::draw_race(ui, &r, &cam, 83.0, false, true);
+        screens::draw_race(ui, &r, &cam, 83.0, true);
         screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None);
     }, String::new());
     let s = screens::StrikeView { live: true, target: Some([4.0, 38.0, 0.5]), hits: 3, runs: 5 };

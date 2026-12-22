@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#0b0f14">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f14'/%3E%3Cg fill='none' stroke='%232ee6c8' stroke-width='2.5'%3E%3Cpath d='M9 9l14 14M23 9L9 23'/%3E%3Ccircle cx='9' cy='9' r='4'/%3E%3Ccircle cx='23' cy='9' r='4'/%3E%3Ccircle cx='9' cy='23' r='4'/%3E%3Ccircle cx='23' cy='23' r='4'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;--bg:#0b0f14;--panel:#121a22;--line:#24313d;--text:#e8eef2;--dim:#9fb0bc;--teal:#2ee6c8;--pink:#ff5fb8;--red:#ff6259}
+:root{color-scheme:dark;--bg:#0b0f14;--panel:#121a22;--line:#24313d;--text:#e8eef2;--dim:#9fb0bc;--teal:#2ee6c8;--pink:#ff5fb8;--gate:#ffd23f}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:72px}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 "Segoe UI",system-ui,sans-serif}
@@ -36,9 +36,18 @@ nav .name{color:var(--text);font-size:1.25rem;margin-right:auto}
 .btn:hover{border-color:var(--teal)}
 .btn.main{background:var(--teal);border-color:var(--teal);color:#04211c}
 .btn.main:hover{background:#6ff2dc}
-.coffee{border-color:var(--pink)}
-.coffee:hover{border-color:var(--pink);background:#ff5fb826}
-.coffee svg{width:1.15em;height:1.15em;margin-right:9px;vertical-align:-.2em;fill:none;stroke:var(--pink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btn.coffee{background:var(--pink);border-color:var(--pink);color:#2b0519;font-weight:600}
+.btn.coffee:hover{background:#ff8acc;border-color:#ff8acc}
+.coffee svg{width:1.2em;height:1.2em;margin-right:9px;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+nav .tip{color:var(--pink);font-weight:600}
+nav .tip:hover{color:#ff8acc}
+.support{background:var(--pink);color:#2b0519;border:0}
+.support .wrap{display:flex;flex-wrap:wrap;gap:28px 48px;align-items:center;justify-content:space-between}
+.support h2{font-size:clamp(2rem,5vw,3.2rem);margin-bottom:10px}
+.support p{font-size:1.15rem;margin:0;max-width:46ch}
+.support .btn.coffee{background:#2b0519;border-color:#2b0519;color:#fff;font-size:1.35rem;padding:20px 36px}
+.support .btn.coffee:hover{background:#4a0c2d;border-color:#4a0c2d}
+.support :focus-visible{outline-color:#2b0519}
 .small{color:var(--dim);font-size:.93rem}
 section{padding:72px 0;border-top:1px solid var(--line)}
 .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
@@ -50,8 +59,8 @@ ul.points li::marker{color:var(--teal)}
 .arenas{list-style:none;padding:0;margin:34px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:36px 30px}
 .arenas svg{display:block;width:100%;background:var(--panel);border-radius:10px;margin-bottom:14px}
 .arenas polygon,.arenas polyline{fill:none;stroke:var(--teal);stroke-width:2;stroke-linejoin:round;opacity:.75}
-.arenas circle{fill:var(--text)}
-.arenas .go{fill:var(--pink)}
+.arenas rect{fill:var(--text)}
+.arenas .go{fill:var(--gate)}
 .arenas p{margin:4px 0 0;color:var(--dim);font-size:.96rem}
 .arenas .meta{color:var(--text);font-size:.9rem;margin:0}
 .scroll{overflow-x:auto}
@@ -76,6 +85,7 @@ footer p{max-width:90ch}
   <a class="name" href="#top">FPVI</a>
   <a href="#fly">Flying</a><a href="#race">Racing</a><a href="#kamikaze">Kamikaze</a><a href="#keys">Keys</a><a href="#install">Install</a>
   <a href="https://github.com/abelbrata/fpvi">GitHub</a>
+  <a class="tip" href="#support">Buy me a coffee</a>
 </div></nav>
 
 <main id="top">
@@ -120,61 +130,61 @@ footer p{max-width:90ch}
   <p>Pick one in the menu. FPVI loads the map there, places the gates and puts you on the start line. The clock starts at the first gate, and your best laps are saved.</p>
   <ul class="arenas">
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Ocean Beach, 12 gates"><polygon points="111,16 109,30 108,42 107,54 105,74 106,106 114,124 128,120 134,99 135,71 133,43 125,18"/><circle cx="111" cy="16" r="5" class="go"/><circle cx="109" cy="30" r="2.6"/><circle cx="108" cy="42" r="2.6"/><circle cx="107" cy="54" r="2.6"/><circle cx="105" cy="74" r="2.6"/><circle cx="106" cy="106" r="2.6"/><circle cx="114" cy="124" r="2.6"/><circle cx="128" cy="120" r="2.6"/><circle cx="134" cy="99" r="2.6"/><circle cx="135" cy="71" r="2.6"/><circle cx="133" cy="43" r="2.6"/><circle cx="125" cy="18" r="2.6"/></svg>
-        <h3>Ocean Beach</h3>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Ocean Beach Slalom, 12 gates"><polygon points="113,29 107,46 117,62 107,78 117,95 111,113 125,124 132,107 133,78 132,50 128,27 118,16"/><rect x="108.9" y="24.6" width="9.0" height="9.0" class="go"/><rect x="104.4" y="43.1" width="5.0" height="5.0"/><rect x="114.7" y="59.5" width="5.0" height="5.0"/><rect x="104.4" y="76.0" width="5.0" height="5.0"/><rect x="114.7" y="92.4" width="5.0" height="5.0"/><rect x="108.1" y="110.2" width="5.0" height="5.0"/><rect x="122.2" y="121.5" width="5.0" height="5.0"/><rect x="129.7" y="104.1" width="5.0" height="5.0"/><rect x="130.6" y="76.0" width="5.0" height="5.0"/><rect x="129.7" y="47.8" width="5.0" height="5.0"/><rect x="126.0" y="24.3" width="5.0" height="5.0"/><rect x="115.6" y="13.5" width="5.0" height="5.0"/></svg>
+        <h3>Ocean Beach Slalom</h3>
         <p class="meta">Beach, 12 gates</p>
-        <p>Low and fast along the sand, a turn over the water&#x27;s edge, and back up the beach.</p>
+        <p>Left, right, left down the sand, then home along the water with the throttle open.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Capri Gazebo, 17 gates"><polygon points="106,77 83,100 91,120 127,124 158,111 173,81 168,46 146,21 112,16 79,30 65,56 92,64 129,76 165,90 175,75 160,44 135,56"/><circle cx="106" cy="77" r="5" class="go"/><circle cx="83" cy="100" r="2.6"/><circle cx="91" cy="120" r="2.6"/><circle cx="127" cy="124" r="2.6"/><circle cx="158" cy="111" r="2.6"/><circle cx="173" cy="81" r="2.6"/><circle cx="168" cy="46" r="2.6"/><circle cx="146" cy="21" r="2.6"/><circle cx="112" cy="16" r="2.6"/><circle cx="79" cy="30" r="2.6"/><circle cx="65" cy="56" r="2.6"/><circle cx="92" cy="64" r="2.6"/><circle cx="129" cy="76" r="2.6"/><circle cx="165" cy="90" r="2.6"/><circle cx="175" cy="75" r="2.6"/><circle cx="160" cy="44" r="2.6"/><circle cx="135" cy="56" r="2.6"/></svg>
-        <h3>Capri Gazebo</h3>
-        <p class="meta">Town, 17 gates</p>
-        <p>A tight figure around the gazebo in Capri. Made for small drones. Course by WozFPV.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Little Cuba Climb, 9 gates"><polygon points="73,117 125,124 167,104 174,52 141,16 92,19 66,59 89,88 128,68"/><rect x="68.0" y="113.0" width="9.0" height="9.0" class="go"/><rect x="122.4" y="121.5" width="5.0" height="5.0"/><rect x="165.0" y="101.9" width="5.0" height="5.0"/><rect x="171.5" y="49.5" width="5.0" height="5.0"/><rect x="138.8" y="13.5" width="5.0" height="5.0"/><rect x="89.7" y="16.8" width="5.0" height="5.0"/><rect x="63.5" y="56.0" width="5.0" height="5.0"/><rect x="86.4" y="85.5" width="5.0" height="5.0"/><rect x="125.7" y="65.9" width="5.0" height="5.0"/></svg>
+        <h3>Little Cuba Climb</h3>
+        <p class="meta">City, 9 gates</p>
+        <p>Every gate is higher than the last, up past the roofs. Then one long dive back to the street.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Tequesta Tower Dive, 12 gates"><polyline points="120,36 160,30 174,70 160,110 120,124 80,110 66,70 80,30 120,16 160,30 174,70 160,110"/><circle cx="120" cy="36" r="5" class="go"/><circle cx="160" cy="30" r="2.6"/><circle cx="174" cy="70" r="2.6"/><circle cx="160" cy="110" r="2.6"/><circle cx="120" cy="124" r="2.6"/><circle cx="80" cy="110" r="2.6"/><circle cx="66" cy="70" r="2.6"/><circle cx="80" cy="30" r="2.6"/><circle cx="120" cy="16" r="2.6"/><circle cx="160" cy="30" r="2.6"/><circle cx="174" cy="70" r="2.6"/><circle cx="160" cy="110" r="2.6"/></svg>
-        <h3>Tequesta Tower Dive</h3>
-        <p class="meta">City, 12 gates</p>
-        <p>Off the roof of a skyscraper and down around it in a spiral. One run, no laps.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Downtown Rooftops, 11 gates"><polygon points="121,16 147,44 178,39 156,70 173,104 136,96 110,124 96,90 62,84 87,56 82,22"/><rect x="116.9" y="11.5" width="9.0" height="9.0" class="go"/><rect x="144.5" y="41.9" width="5.0" height="5.0"/><rect x="175.8" y="36.2" width="5.0" height="5.0"/><rect x="153.0" y="67.5" width="5.0" height="5.0"/><rect x="170.1" y="101.6" width="5.0" height="5.0"/><rect x="133.1" y="93.1" width="5.0" height="5.0"/><rect x="107.6" y="121.5" width="5.0" height="5.0"/><rect x="93.3" y="87.4" width="5.0" height="5.0"/><rect x="59.2" y="81.7" width="5.0" height="5.0"/><rect x="84.8" y="53.3" width="5.0" height="5.0"/><rect x="79.1" y="19.2" width="5.0" height="5.0"/></svg>
+        <h3>Downtown Rooftops</h3>
+        <p class="meta">City, 11 gates</p>
+        <p>Zigzag from roof to roof between the towers. The gates sit on whatever is below them.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of West Kalaga, 12 gates"><polygon points="120,16 147,22 168,41 162,66 174,91 157,116 130,109 105,124 78,110 85,84 66,60 89,31"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="147" cy="22" r="2.6"/><circle cx="168" cy="41" r="2.6"/><circle cx="162" cy="66" r="2.6"/><circle cx="174" cy="91" r="2.6"/><circle cx="157" cy="116" r="2.6"/><circle cx="130" cy="109" r="2.6"/><circle cx="105" cy="124" r="2.6"/><circle cx="78" cy="110" r="2.6"/><circle cx="85" cy="84" r="2.6"/><circle cx="66" cy="60" r="2.6"/><circle cx="89" cy="31" r="2.6"/></svg>
-        <h3>West Kalaga</h3>
-        <p class="meta">Mountain, 12 gates</p>
-        <p>Up and over the slopes in the north west. The gates follow the ground.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Kalaga Crossover, 13 gates"><polygon points="84,24 111,16 142,22 156,43 134,62 107,80 86,99 96,120 125,124 150,114 146,91 123,70 98,51"/><rect x="79.8" y="19.2" width="9.0" height="9.0" class="go"/><rect x="108.8" y="13.5" width="5.0" height="5.0"/><rect x="139.7" y="19.3" width="5.0" height="5.0"/><rect x="153.2" y="40.5" width="5.0" height="5.0"/><rect x="132.0" y="59.8" width="5.0" height="5.0"/><rect x="105.0" y="77.1" width="5.0" height="5.0"/><rect x="83.8" y="96.4" width="5.0" height="5.0"/><rect x="93.4" y="117.6" width="5.0" height="5.0"/><rect x="122.3" y="121.5" width="5.0" height="5.0"/><rect x="147.4" y="111.9" width="5.0" height="5.0"/><rect x="143.5" y="88.7" width="5.0" height="5.0"/><rect x="120.4" y="67.5" width="5.0" height="5.0"/><rect x="95.3" y="48.2" width="5.0" height="5.0"/></svg>
+        <h3>Kalaga Crossover</h3>
+        <p class="meta">Mountain, 13 gates</p>
+        <p>An hourglass across the slopes. You pass the middle twice, from both sides.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Grassrivers, 11 gates"><polygon points="122,16 150,23 171,46 159,73 172,102 145,124 115,110 85,124 68,94 90,70 81,36"/><circle cx="122" cy="16" r="5" class="go"/><circle cx="150" cy="23" r="2.6"/><circle cx="171" cy="46" r="2.6"/><circle cx="159" cy="73" r="2.6"/><circle cx="172" cy="102" r="2.6"/><circle cx="145" cy="124" r="2.6"/><circle cx="115" cy="110" r="2.6"/><circle cx="85" cy="124" r="2.6"/><circle cx="68" cy="94" r="2.6"/><circle cx="90" cy="70" r="2.6"/><circle cx="81" cy="36" r="2.6"/></svg>
-        <h3>Grassrivers</h3>
-        <p class="meta">Wetland, 11 gates</p>
-        <p>Flat out over the water and the reeds. Long legs, low gates.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Buckskin Arrowhead, 10 gates"><polygon points="120,16 143,51 168,85 186,124 151,114 120,99 89,114 54,124 72,85 97,51"/><rect x="115.5" y="11.5" width="9.0" height="9.0" class="go"/><rect x="140.6" y="48.2" width="5.0" height="5.0"/><rect x="165.7" y="82.9" width="5.0" height="5.0"/><rect x="183.1" y="121.5" width="5.0" height="5.0"/><rect x="148.4" y="111.9" width="5.0" height="5.0"/><rect x="117.5" y="96.4" width="5.0" height="5.0"/><rect x="86.6" y="111.9" width="5.0" height="5.0"/><rect x="51.9" y="121.5" width="5.0" height="5.0"/><rect x="69.3" y="82.9" width="5.0" height="5.0"/><rect x="94.4" y="48.2" width="5.0" height="5.0"/></svg>
+        <h3>Buckskin Arrowhead</h3>
+        <p class="meta">Wetland, 10 gates</p>
+        <p>A huge arrowhead, low over the swamp. Two long straights and two very sharp corners.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Vice City Airport, 9 gates"><polygon points="16,51 67,38 125,44 182,35 224,64 195,99 138,89 80,105 29,96"/><circle cx="16" cy="51" r="5" class="go"/><circle cx="67" cy="38" r="2.6"/><circle cx="125" cy="44" r="2.6"/><circle cx="182" cy="35" r="2.6"/><circle cx="224" cy="64" r="2.6"/><circle cx="195" cy="99" r="2.6"/><circle cx="138" cy="89" r="2.6"/><circle cx="80" cy="105" r="2.6"/><circle cx="29" cy="96" r="2.6"/></svg>
-        <h3>Vice City Airport</h3>
-        <p class="meta">Speed, 9 gates</p>
-        <p>Wide open ground by the runways. The place to find out how fast your drone goes.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Runway Drag, 11 gates"><polygon points="55,88 112,88 143,74 175,88 208,88 224,70 206,52 154,52 91,52 32,52 16,70"/><rect x="50.5" y="83.7" width="9.0" height="9.0" class="go"/><rect x="109.7" y="85.7" width="5.0" height="5.0"/><rect x="140.9" y="71.7" width="5.0" height="5.0"/><rect x="172.1" y="85.7" width="5.0" height="5.0"/><rect x="205.9" y="85.7" width="5.0" height="5.0"/><rect x="221.5" y="67.5" width="5.0" height="5.0"/><rect x="203.3" y="49.3" width="5.0" height="5.0"/><rect x="151.3" y="49.3" width="5.0" height="5.0"/><rect x="88.9" y="49.3" width="5.0" height="5.0"/><rect x="29.1" y="49.3" width="5.0" height="5.0"/><rect x="13.5" y="67.5" width="5.0" height="5.0"/></svg>
+        <h3>Runway Drag</h3>
+        <p class="meta">Speed, 11 gates</p>
+        <p>A drag strip at the airport with a chicane to spoil it. Full throttle, then brake.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Key Lento, 10 gates"><polygon points="120,16 151,23 175,50 178,88 154,117 120,102 91,124 62,98 79,69 77,35"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="151" cy="23" r="2.6"/><circle cx="175" cy="50" r="2.6"/><circle cx="178" cy="88" r="2.6"/><circle cx="154" cy="117" r="2.6"/><circle cx="120" cy="102" r="2.6"/><circle cx="91" cy="124" r="2.6"/><circle cx="62" cy="98" r="2.6"/><circle cx="79" cy="69" r="2.6"/><circle cx="77" cy="35" r="2.6"/></svg>
-        <h3>Key Lento</h3>
-        <p class="meta">Island, 10 gates</p>
-        <p>Around a key in the far south, half over land and half over the sea.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Dalton Trefoil, 12 gates"><polygon points="170,70 146,48 121,48 108,26 77,16 70,48 82,70 70,92 77,124 108,114 121,92 146,92"/><rect x="165.9" y="65.5" width="9.0" height="9.0" class="go"/><rect x="144.0" y="45.2" width="5.0" height="5.0"/><rect x="118.5" y="45.2" width="5.0" height="5.0"/><rect x="105.6" y="23.4" width="5.0" height="5.0"/><rect x="74.4" y="13.5" width="5.0" height="5.0"/><rect x="67.1" y="45.2" width="5.0" height="5.0"/><rect x="79.6" y="67.5" width="5.0" height="5.0"/><rect x="67.1" y="89.8" width="5.0" height="5.0"/><rect x="74.4" y="121.5" width="5.0" height="5.0"/><rect x="105.6" y="111.6" width="5.0" height="5.0"/><rect x="118.5" y="89.8" width="5.0" height="5.0"/><rect x="144.0" y="89.8" width="5.0" height="5.0"/></svg>
+        <h3>Dalton Trefoil</h3>
+        <p class="meta">Island, 12 gates</p>
+        <p>Three loops like a clover leaf on Dalton Island. Always turning, never the same corner.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Port Gellhorn, 11 gates"><polygon points="122,16 151,25 169,51 155,79 172,108 139,124 108,103 78,115 68,82 94,58 87,28"/><circle cx="122" cy="16" r="5" class="go"/><circle cx="151" cy="25" r="2.6"/><circle cx="169" cy="51" r="2.6"/><circle cx="155" cy="79" r="2.6"/><circle cx="172" cy="108" r="2.6"/><circle cx="139" cy="124" r="2.6"/><circle cx="108" cy="103" r="2.6"/><circle cx="78" cy="115" r="2.6"/><circle cx="68" cy="82" r="2.6"/><circle cx="94" cy="58" r="2.6"/><circle cx="87" cy="28" r="2.6"/></svg>
-        <h3>Port Gellhorn</h3>
-        <p class="meta">Town, 11 gates</p>
-        <p>Over the streets and roofs of the old port town.</p>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Moreau Sawmill Maze, 15 gates"><polygon points="77,93 77,61 77,28 98,16 106,44 106,77 122,100 134,77 134,44 148,20 163,44 163,81 150,109 118,124 90,118"/><rect x="72.9" y="88.6" width="9.0" height="9.0" class="go"/><rect x="74.9" y="58.2" width="5.0" height="5.0"/><rect x="74.9" y="25.7" width="5.0" height="5.0"/><rect x="95.2" y="13.5" width="5.0" height="5.0"/><rect x="103.3" y="41.9" width="5.0" height="5.0"/><rect x="103.3" y="74.4" width="5.0" height="5.0"/><rect x="119.5" y="97.1" width="5.0" height="5.0"/><rect x="131.7" y="74.4" width="5.0" height="5.0"/><rect x="131.7" y="41.9" width="5.0" height="5.0"/><rect x="145.5" y="17.6" width="5.0" height="5.0"/><rect x="160.1" y="41.9" width="5.0" height="5.0"/><rect x="160.1" y="78.5" width="5.0" height="5.0"/><rect x="148.0" y="106.9" width="5.0" height="5.0"/><rect x="115.5" y="121.5" width="5.0" height="5.0"/><rect x="87.0" y="115.0" width="5.0" height="5.0"/></svg>
+        <h3>Moreau Sawmill Maze</h3>
+        <p class="meta">Industrial, 15 gates</p>
+        <p>Short legs and tight turns at the sawmill. Made for small drones.</p>
       </li>
       <li>
-        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Around me, 8 gates"><polygon points="120,16 164,22 190,67 164,118 120,105 76,124 50,73 82,35"/><circle cx="120" cy="16" r="5" class="go"/><circle cx="164" cy="22" r="2.6"/><circle cx="190" cy="67" r="2.6"/><circle cx="164" cy="118" r="2.6"/><circle cx="120" cy="105" r="2.6"/><circle cx="76" cy="124" r="2.6"/><circle cx="50" cy="73" r="2.6"/><circle cx="82" cy="35" r="2.6"/></svg>
-        <h3>Around me</h3>
+        <svg viewBox="0 0 240 140" role="img" aria-label="Course map of Around me: figure eight, 8 gates"><polygon points="163,31 224,40 224,100 163,109 77,31 16,40 16,100 77,109"/><rect x="158.8" y="26.5" width="9.0" height="9.0" class="go"/><rect x="221.5" y="37.2" width="5.0" height="5.0"/><rect x="221.5" y="97.8" width="5.0" height="5.0"/><rect x="160.8" y="106.5" width="5.0" height="5.0"/><rect x="74.2" y="28.5" width="5.0" height="5.0"/><rect x="13.5" y="37.2" width="5.0" height="5.0"/><rect x="13.5" y="97.8" width="5.0" height="5.0"/><rect x="74.2" y="106.5" width="5.0" height="5.0"/></svg>
+        <h3>Around me: figure eight</h3>
         <p class="meta">Anywhere, 8 gates</p>
-        <p>A round course set up where your character stands. Works in any open place.</p>
+        <p>A figure eight set up where your character stands. Works in any open place.</p>
       </li>
   </ul>
-  <div class="shot"><img loading="lazy" src="media/ui-race-hud.webp" width="1920" height="1080" alt="Racing: the next gate as a pink ring, with lap time, last lap and best lap"></div>
+  <div class="shot"><img loading="lazy" src="media/ui-race-hud.webp" width="1920" height="1080" alt="Racing: the next gate as a yellow frame, with lap time, last lap and best lap"></div>
 </div></section>
 
 <section id="kamikaze"><div class="wrap split">
@@ -234,15 +244,19 @@ footer p{max-width:90ch}
     <a class="btn" href="https://github.com/abelbrata/fpvi#troubleshooting">Troubleshooting</a>
     <a class="btn" href="https://github.com/abelbrata/fpvi/issues">Report a problem</a>
   </div>
-  <p>FPVI is free. If you enjoy flying it, a coffee helps me keep working on it.</p>
-  <div class="cta">
-    <a class="btn coffee" href="https://ko-fi.com/abelbrata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12.5 2v3"/></svg>Buy me a coffee</a>
+</div></section>
+
+<section class="support" id="support"><div class="wrap">
+  <div>
+    <h2>Enjoying the flight?</h2>
+    <p>FPVI is free, and I build it in my own time. A coffee keeps the new arenas and drones coming.</p>
   </div>
+  <a class="btn coffee" href="https://ko-fi.com/abelbrata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12.5 2v3"/></svg>Buy me a coffee</a>
 </div></section>
 </main>
 
 <footer><div class="wrap">
-  <p>Built on <a href="https://github.com/hammerill/libfpv">libfpv</a> by hammerill and bwcon, <a href="https://github.com/betaflight/betaflight">Betaflight</a> and <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> by Ethan Aldrich. The race gates and arena places come from <a href="https://github.com/bwcon/vice-city-fpv">Vice City FPV</a> by bwcon, with courses by WozFPV. <a href="https://github.com/abelbrata/fpvi/blob/main/THIRD_PARTY.md">All credits</a>.</p>
+  <p>Built on <a href="https://github.com/hammerill/libfpv">libfpv</a> by hammerill and bwcon, <a href="https://github.com/betaflight/betaflight">Betaflight</a> and <a href="https://github.com/0x000NULL/vicehook">ViceHook</a> by Ethan Aldrich.</p>
   <p>The banner is an AI-made illustration. The menu and HUD pictures are drawn by the mod's own code with sample data, not captured in the game.</p>
   <p>GPL-3.0-or-later. A community project, not affiliated with the makers of the game.</p>
 </div></footer>

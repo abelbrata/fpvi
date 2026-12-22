@@ -215,19 +215,20 @@ Semuanya preset fisik dari libfpv. Pilihan disimpan sebagai `drone.type` di `fpv
 ## Balapan
 
 Buka menu, pindah ke **RACE**, pilih arena, lalu tekan **Start**. FPVI memuat peta di sana, menaruh gerbang mengikuti permukaan tanah, dan
-menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang merah muda: saat itu waktu mulai berjalan. Gerbang abu-abu adalah gerbang berikutnya.
+menempatkan drone di depan gerbang pertama. Arm, lalu terbang menembus gerbang kuning: saat itu waktu mulai berjalan. Gerbang teal adalah gerbang sesudahnya.
+Gerbangnya bingkai persegi yang digambar FPVI sendiri, jadi tetap terlihat di balik pohon dan gedung.
 
 | Arena | Jenis | |
 |---|---|---|
-| Ocean Beach | Pantai | Rendah di atas pasir dan tepi air |
-| Capri Gazebo | Kota | Lintasan sempit untuk drone kecil, karya WozFPV |
-| Tequesta Tower Dive | Kota | Terjun dari gedung tinggi dan memutarinya, sekali jalan |
-| West Kalaga | Gunung | Melewati lereng, gerbang mengikuti tanah |
-| Grassrivers | Rawa | Jarak antar gerbang jauh, rendah di atas air |
-| Vice City Airport | Kecepatan | Lapang, untuk kecepatan maksimum |
-| Key Lento | Pulau | Separuh di darat, separuh di laut |
-| Port Gellhorn | Kota | Di atas jalan dan atap |
-| Around me | Di mana saja | Lintasan melingkar di tempat karakter berdiri |
+| Ocean Beach Slalom | Pantai | Slalom di atas pasir, lalu pulang menyusuri air dengan gas penuh |
+| Little Cuba Climb | Kota | Tiap gerbang lebih tinggi dari sebelumnya, lalu menukik panjang ke jalan |
+| Downtown Rooftops | Kota | Zigzag dari atap ke atap di antara gedung tinggi |
+| Kalaga Crossover | Gunung | Jam pasir melintasi lereng, titik tengahnya dilewati dua kali |
+| Buckskin Arrowhead | Rawa | Mata panah besar, rendah di atas rawa, dengan dua tikungan tajam |
+| Runway Drag | Kecepatan | Lintasan drag di bandara dengan satu chicane |
+| Dalton Trefoil | Pulau | Tiga putaran seperti daun semanggi di Dalton Island |
+| Moreau Sawmill Maze | Industri | Jarak pendek dan tikungan rapat, untuk drone kecil |
+| Around me: figure eight | Di mana saja | Angka delapan di tempat karakter berdiri |
 
 Balapan bisa 1, 2, 3, 5, atau 10 putaran. **R** kembali ke gerbang terakhir, **Ctrl+Alt+R** mengulang dari awal, dan **L** mengakhiri balapan.
 Rekor tersimpan di `mods\FPVI\best-laps.txt`.
@@ -339,8 +340,7 @@ Kredit lengkap ada di [THIRD_PARTY.md](THIRD_PARTY.md). Ringkasnya:
   Memuat [Betaflight](https://github.com/betaflight/betaflight), SimITL, SDL, libwebsockets, fmt, dan Dear ImGui.
 - [ViceHook](https://github.com/0x000NULL/vicehook) oleh **Ethan Aldrich** (MIT): host script dan fungsi yang diikat di `src/hook.rs`.
 - Acuan cara kerja (kamera script, fokus streaming peta, probe tabrakan, memuat libfpv): Vice City FPV dan gtave-fpv oleh **bwcon**, dan gtaiv-fpv oleh **hammerill**.
-  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Yang diambil langsung dari Vice City FPV: cara menyembunyikan HUD game (`src/gamehud.rs`), cara menampilkan gerbang balap game
-  (`src/marker.rs`), serta lokasi dan dua lintasan karya **WozFPV** yang menjadi dasar arena (`src/race.rs`).
+  FPVI adalah penulisan ulang dalam Rust yang mengikuti cara itu. Satu hal yang diambil langsung adalah cara menyembunyikan HUD game (`src/gamehud.rs`), dari Vice City FPV. Lintasan dan gerbang balapnya rancangan FPVI sendiri.
 - Daftar perintah game (id native) berasal dari ScriptHook VI NativeDB (CC BY 4.0), lewat SDK ViceHook.
 
 FPVI adalah proyek komunitas dan tidak berafiliasi dengan pembuat game, ViceHook, atau libfpv.

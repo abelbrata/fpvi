@@ -21,17 +21,14 @@ The `libfpv.dll` in the release is an unmodified build of the submodule above. I
 FPVI is written from scratch in Rust. The way libfpv is loaded, the script camera and its Euler order, the map streaming focus, the collision
 probes and the keys were learned from the following GPL-3.0 mods:
 
-Taken over from Vice City FPV (GPL-3.0):
-
-- how the game's own HUD is hidden (`src/gamehud.rs`: the function places, their first bytes and the two UI contexts);
-- how the game's own race gates are shown (`src/marker.rs`, after its `marker.cpp`);
-- the centres of the areas, and the coordinates flown by **WozFPV** for two of its courses, which the arenas in `src/race.rs` are based on.
-
 | Work | By |
 |---|---|
 | Vice City FPV | bwcon and its contributors |
 | [gtave-fpv](https://github.com/bwcon/gtave-fpv) | bwcon |
 | [gtaiv-fpv](https://github.com/hammerill/gtaiv-fpv) | hammerill |
+
+One part is taken over from Vice City FPV (GPL-3.0): how the game's own HUD is hidden (`src/gamehud.rs`: the function places, their first bytes
+and the two UI contexts). Where the named places lie on the game map was looked up in its area table; the race courses and gates in `src/race.rs` are FPVI's own.
 
 Their own credits (NoclipFPV, Printathan, schuberty, DeraFPV and others) are in the `THIRD_PARTY.md` of the Vice City FPV project.
 

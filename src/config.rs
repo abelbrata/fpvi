@@ -68,7 +68,7 @@ flight.airmode = on           # on, off, radio (your AUX5 switch) or auto
 
 # ---- racing and kamikaze ----------------------------------------------------------------------
 # All of these are in the menu (Ctrl+Alt+D).
-race.arena     = beach        # beach, capri, tower, kalaga, swamp, airport, keys, gellhorn or here
+race.arena     = sand         # sand, climb, roofs, ridge, buckskin, drag, trefoil, sawmill or eight (around you)
 race.laps      = 3            # 1, 2, 3, 5 or 10
 strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large

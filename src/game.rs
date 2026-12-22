@@ -456,7 +456,7 @@ impl Game {
         let f = FLIGHT.grab().take()?;
         FLYING.store(false, Ordering::Release);
         modes::HOLD.store(false, Ordering::Release);
-        self.end_race(h);
+        self.end_race();
         self.pause_drone(false);
         nat::render_script_cams(h, false);
         nat::camera_active(h, f.cam, false);

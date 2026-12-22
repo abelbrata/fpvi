@@ -172,7 +172,7 @@ fn race(m: &mut Mock) {
         }
     }
     m.check(&format!("{reached} of {} gates flown, the race finishes", lap.len()), m.sees("FINISHED"));
-    m.check("the best lap is saved", std::fs::read_to_string(m.dir.join("FPVI/best-laps.txt")).is_ok_and(|t| t.contains("here = ")));
+    m.check("the best lap is saved", std::fs::read_to_string(m.dir.join("FPVI/best-laps.txt")).is_ok_and(|t| t.contains("eight = ")));
     m.combo(b'R');
     m.check("Ctrl+Alt+R starts the race over", m.until(3.0, || m.sees("FLY THROUGH THE GATE")));
     m.tap(b'L');
@@ -220,7 +220,7 @@ fn main() {
     std::fs::create_dir_all(dir.join("FPVI")).unwrap();
     std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
     std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
-    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = here\nrace.laps = 1\n").unwrap();
+    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = eight\nrace.laps = 1\n").unwrap();
     let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
     std::fs::copy(hook, dir.join("ViceHook.dll")).unwrap();
     let h = load(&dir.join("ViceHook.dll"));
