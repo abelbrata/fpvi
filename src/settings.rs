@@ -12,7 +12,7 @@ pub static STICK_ARM: AtomicBool = AtomicBool::new(true);
 /// Hide the game's own HUD (minimap) while flying.
 pub static HIDE_GAME_HUD: AtomicBool = AtomicBool::new(true);
 pub static PERF: AtomicBool = AtomicBool::new(false);
-/// Kamikaze mode: the drone carries a charge.
+/// This flight is a kamikaze run: the drone carries a charge. Set by the start button, never saved.
 pub static STRIKE: AtomicBool = AtomicBool::new(false);
 /// Mark a vehicle to hit in kamikaze mode.
 pub static TARGETS: AtomicBool = AtomicBool::new(true);
@@ -49,7 +49,6 @@ pub fn init(cfg: &Config) {
     STICK_ARM.store(cfg.stick_arm, Relaxed);
     PERF.store(cfg.perf, Relaxed);
     HIDE_GAME_HUD.store(cfg.hide_game_hud, Relaxed);
-    STRIKE.store(cfg.strike, Relaxed);
     TARGETS.store(cfg.targets, Relaxed);
     BLAST.store(cfg.blast as i32, Relaxed);
     ARENA.store(cfg.arena as i32, Relaxed);

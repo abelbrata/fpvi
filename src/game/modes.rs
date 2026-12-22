@@ -141,6 +141,7 @@ impl Game {
         if self.ensure_api(h).is_none() {
             return;
         }
+        settings::STRIKE.store(false, Ordering::Relaxed);
         // Already in the air: that flight ends, and the player stays held for the next one.
         self.end_flight(h);
         let n = settings::ARENA.load(Ordering::Relaxed).clamp(0, race::ARENAS.len() as i32 - 1) as usize;
@@ -254,7 +255,7 @@ impl Game {
         let laps = race::LAPS[settings::LAPS.load(Ordering::Relaxed).clamp(0, race::LAPS.len() as i32 - 1) as usize];
         let race = Race::new(arena, gates, a.circuit, if a.circuit { laps } else { 1 }, self.best_of(arena as i32));
         *self.course.grab() = Some(Course { race, marks: Vec::new(), refused: false });
-        h.notify("FPVI: arm, then fly through the next gate. R: last gate, L: back to the game");
+        h.notify("FPVI: arm, then fly through the next gate. R: last gate, K: stop");
     }
 
     /// Takes the gates away. The flight goes on (or is over already).
@@ -264,6 +265,23 @@ impl Game {
             c.marks.iter().for_each(|m| m.remove(h));
             log!("race: over");
         }
+    }
+
+    /// Ends the race or the kamikaze run while the drone flies on. False when neither was on.
+    pub(super) fn stop_mode(&self, h: &Hook) -> bool {
+        let raced = self.racing();
+        if raced {
+            self.end_race(h);
+            // R still goes back to the start line, which may be over water.
+            if let Some(f) = FLIGHT.grab().as_ref() {
+                set_pad(Some([f.spawn_pos[0], f.spawn_pos[1], f.spawn_pos[2], 1.5]));
+            }
+        }
+        let struck = settings::STRIKE.swap(false, Ordering::Relaxed);
+        if struck {
+            log!("kamikaze: stopped");
+        }
+        raced || struck
     }
 
     /// Back on the start line with a fresh clock.
@@ -417,7 +435,7 @@ impl Game {
         }
         let mut s = self.strike.grab();
         self.follow_target(h, &mut s, f);
-        let live = s.fuse.update(f.frame.armed(), f.frame.sim_time, spawn::distance(f.frame.position, f.spawn_pos));
+        let live = s.fuse.update(f.frame.armed() && f.frame.flags & crate::fpv::DRONE_TURTLE == 0 && !crate::turtle::ACTIVE.load(Ordering::Relaxed), f.frame.sim_time, spawn::distance(f.frame.position, f.spawn_pos));
         // The AUX3 switch, when it goes on.
         let switch = f.frame.channels[6] > 0.5;
         let flipped = switch && !std::mem::replace(&mut s.switch, switch);

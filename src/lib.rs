@@ -5,6 +5,7 @@
 //! the radio, `input` runs the radio thread and key handler, `game` is the flight itself.
 pub mod analog;
 mod body;
+pub mod turtle;
 pub mod arming;
 pub mod audio;
 pub mod calib;

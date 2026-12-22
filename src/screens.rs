@@ -5,7 +5,7 @@
 use crate::calib::{Step, Wizard};
 use crate::fpv::{self, Frame};
 use crate::game::View;
-use crate::menu::{Kind, Menu, TABS};
+use crate::menu::{Kind, MODES, Menu, TABS};
 use crate::rc::{self, Device, Snapshot, Source};
 use crate::ui::{self, Area, Ui};
 
@@ -174,6 +174,14 @@ const ROW_H: f32 = 0.056;
 /// The menu's inner margin, and where its tabs and rows start below its top.
 const PAD: f32 = 0.032;
 const TABS_Y: f32 = 0.086;
+
+/// Where tab `i` starts and how wide it is, in a row `inner` wide. A gap parts the ways to fly from the rest.
+fn tab_x(inner: f32, i: usize) -> (f32, f32) {
+    let gap = 0.026;
+    let w = (inner - gap) / TABS.len() as f32;
+    (w * i as f32 + if i >= MODES { gap } else { 0.0 }, w)
+}
+
 const ROWS_Y: f32 = 0.152;
 const SLIDER_W: f32 = 0.15;
 pub const MENU_W: f32 = 1.44;
@@ -387,7 +395,7 @@ fn draw_radio_panel(ui: &Ui, ar: Area, radio: Option<&RadioLive>) {
     ui.gimbal(gx + gz + 0.04, gy, gz, r.ch[0], r.ch[1], "");
     ui.fit("ROLL / PITCH", gx + gz + 0.04 + gz / 2.0, gy + gz + 0.004, 0.013, ui::DIM, 1, gz + 0.03);
     let sy = gy + gz + 0.03;
-    let names = ["ARM", "ANGLE", "AUX3", "AUX4", "AUX5", "AUX6"];
+    let names = ["ARM", "ANGLE", "AUX3", "TURTLE", "AUX5", "AUX6"];
     let cw = (rw - 2.0 * ip - 0.02) / 3.0;
     for (i, name) in names.iter().enumerate() {
         let (col, row) = ((i % 3) as f32, (i / 3) as f32);
@@ -425,7 +433,12 @@ pub fn menu_hit(a: f32, menu: &Menu, x: f32, y: f32) -> Hit {
     }
     let dy = y - MENU_TOP;
     if (TABS_Y..TABS_Y + 0.044).contains(&dy) {
-        return Hit::Tab(((x - lx) / inner * TABS.len() as f32) as usize);
+        for i in 0..TABS.len() {
+            let (at, w) = tab_x(inner, i);
+            if (at..at + w).contains(&(x - lx)) {
+                return Hit::Tab(i);
+            }
+        }
     }
     let b = start_box(Area { x: (a - w) / 2.0, y: MENU_TOP, w, h: MENU_H });
     if (b.x..b.right()).contains(&x) && (b.y..b.bottom()).contains(&y) {
@@ -483,17 +496,19 @@ pub fn draw_menu(ui: &Ui, menu: &Menu, flying: bool, radio: Option<&RadioLive>, 
     ui.round(sx + 0.013, ar.y + 0.040, 0.008, 0.008, 0.004, sc);
     ui.text(state, sx + 0.029, ar.y + 0.0365, 0.015, sc, 0);
 
-    // Tabs: pills in a track.
-    let tw = inner / TABS.len() as f32;
+    // Tabs: pills in two tracks, the ways to fly and the settings for all of them.
     let ty = ar.y + TABS_Y;
-    ui.round(lx, ty, inner, 0.044, 0.022, 0x0a0e13cc);
+    let (modes_w, rest) = (tab_x(inner, MODES - 1), tab_x(inner, MODES).0);
+    ui.round(lx, ty, modes_w.0 + modes_w.1, 0.044, 0.022, 0x0a0e13cc);
+    ui.round(lx + rest, ty, inner - rest, 0.044, 0.022, 0x0a0e1380);
     for (i, name) in TABS.iter().enumerate() {
-        let x = lx + tw * i as f32;
+        let (x, tw) = tab_x(inner, i);
+        let x = lx + x;
         let sel = i == menu.tab;
         if sel {
             ui.fade(x + 0.004, ty + 0.004, tw - 0.008, 0.036, 0.018, 0x46f5d9ff, 0x22c9aeff);
         }
-        ui.fit(name, x + tw / 2.0, ty + 0.0125, 0.019, if sel { DARK } else { ui::DIM }, 1, tw - 0.02);
+        ui.fit(name, x + tw / 2.0, ty + 0.0125, 0.019, if sel { DARK } else if i < MODES { ui::TEXT } else { ui::DIM }, 1, tw - 0.02);
     }
 
     // Left column: the rows of this tab.
@@ -612,6 +627,27 @@ fn draw_pointer(ui: &Ui, c: &fpv::Camera, fov: f32, p: [f32; 3], label: &str, co
     let (sx, sy) = (-dy, dx);
     ui.poly(&[[cx + dx * 0.035, cy + dy * 0.035], [cx + sx * 0.020, cy + sy * 0.020], [cx - sx * 0.020, cy - sy * 0.020]], color);
     ui.fit(label, cx - dx * 0.03, cy - dy * 0.03 - 0.009, 0.018, color, 1, 0.2);
+}
+
+/// The keys that matter now, under the box at the top.
+fn key_pill(ui: &Ui, text: &str, y: f32) {
+    let w = (ui::text_w(text, 0.016) + 0.040).min(ui.a * 0.34);
+    ui.round((ui.a - w) / 2.0, y, w, 0.030, 0.015, ui::BG_SOFT);
+    ui.fit(text, ui.a / 2.0, y + 0.0065, 0.016, ui::TEXT, 1, w - 0.02);
+}
+
+/// The drone lies on its back: what to press, or that it is being flipped.
+pub fn draw_turtle(ui: &Ui, flipping: bool) {
+    let (title, text, color) = if flipping {
+        ("TURTLE MODE", "Flipping over. Hold a stick to choose the side, T stops", ui::ACCENT)
+    } else {
+        ("UPSIDE DOWN", "T flips it over (turtle mode), R starts again", ui::WARN)
+    };
+    let w = 0.66f32.min(ui.a * 0.8);
+    let x = (ui.a - w) / 2.0;
+    ui.round(x, 0.53, w, 0.088, 0.016, ui::BG_SOFT);
+    ui.fit(title, ui.a / 2.0, 0.543, 0.030, color, 1, w - 0.04);
+    ui.fit(text, ui.a / 2.0, 0.583, 0.019, ui::TEXT, 1, w - 0.04);
 }
 
 /// Where the drone is, for the outside cameras.
@@ -737,10 +773,13 @@ pub fn draw_race(ui: &Ui, r: &crate::race::Race, c: &fpv::Camera, t: f64, gates:
     let row = |label: &str, v: Option<f64>, y: f32, col: u32| ui.fit(&format!("{label} {}", v.map_or("-".into(), crate::race::clock)), x + w - 0.018, y, 0.0155, col, 2, w * 0.44);
     row("LAST", r.last_lap, 0.066, if r.record { ui::ON } else { ui::TEXT });
     row("BEST", r.best, 0.088, ui::WARN);
+    if r.finished.is_none() {
+        key_pill(ui, "STOP [K]", 0.122);
+    }
     if r.finished.is_some() {
         let head = if r.record { "NEW RECORD" } else { "FINISH" };
         ui.fit(head, ui.a / 2.0, 0.26, 0.05, if r.record { ui::ON } else { ui::TEXT }, 1, ui.a * 0.8);
-        ui.fit("R: race again     L: back to the game     M: another arena", ui.a / 2.0, 0.325, 0.020, ui::TEXT, 1, ui.a * 0.8);
+        ui.fit("R: race again     K: fly freely     L: back to the game     M: another arena", ui.a / 2.0, 0.325, 0.020, ui::TEXT, 1, ui.a * 0.8);
     }
 }
 
@@ -788,6 +827,7 @@ pub fn draw_strike(ui: &Ui, s: &StrikeView, c: &fpv::Camera, text: bool) {
     ui.round(x + 0.016, 0.051, 0.010, 0.010, 0.005, col);
     ui.fit(label, x + 0.036, 0.047, 0.018, col, 0, w * 0.46);
     ui.fit(&format!("HITS {} / {}", s.hits, s.runs), x + w - 0.018, 0.048, 0.0165, ui::TEXT, 2, w * 0.36);
+    key_pill(ui, "DETONATE [X]   STOP [K]", 0.088);
 }
 
 /// After the blast, over the view from outside. `age`: seconds since it went off.
@@ -885,7 +925,7 @@ pub fn draw_hud(ui: &Ui, fr: &Frame, view: View, first: f64, scale: f32, sticks:
     }
     if crashed {
         ui.fit("CRASHED", ui.a / 2.0, 0.40, 0.05 * s, ui::DANGER, 1, ui.a * 0.8);
-        ui.fit("R: back to the start", ui.a / 2.0, 0.46, 0.022 * s, ui::TEXT, 1, ui.a * 0.8);
+        ui.fit("R: back to the start   P: new propellers", ui.a / 2.0, 0.46, 0.022 * s, ui::TEXT, 1, ui.a * 0.8);
     }
 
     // Bottom bar: the numbers a pilot reads off the OSD.
@@ -1132,6 +1172,17 @@ mod tests {
                 draw_strike(&Ui::with(&rec, a), &StrikeView { live: false, target: Some(p), hits: 99, runs: 100 }, &c, true);
                 draw_blast(&Ui::with(&rec, a), &crate::strike::Hit { speed_kmh: 188.0, miss: Some(388.0) }, 1.0);
                 assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, target {p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn turtle_card_stays_on_screen() {
+        for a in ASPECTS {
+            for flipping in [false, true] {
+                let rec = Recorder::new();
+                draw_turtle(&Ui::with(&rec, a), flipping);
+                assert_eq!(rec.outside(a, screen(a)), None);
             }
         }
     }

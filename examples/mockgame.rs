@@ -2,7 +2,7 @@
 //! shortcuts in flight, a race, a kamikaze run, and the way back to the player.
 //!
 //!   cargo build --release && cargo build --release --examples
-//!   target/release/examples/mockgame.exe <fpvi.dll> <libfpv.dll> [race|kamikaze]
+//!   target/release/examples/mockgame.exe <fpvi.dll> <libfpv.dll> [race|kamikaze|turtle]
 
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -120,9 +120,8 @@ fn gates(log: &str) -> Vec<[f32; 3]> {
 }
 
 fn race(m: &mut Mock) {
-    // Race: third tab, first row.
+    // Race: second tab, first row.
     m.combo(b'D');
-    m.tap(b'E');
     m.tap(b'E');
     m.check("the RACE tab shows the arena", m.sees("Around me") && m.sees("BEST LAP"));
     m.tap(0x0D);
@@ -175,18 +174,19 @@ fn race(m: &mut Mock) {
     m.check("the best lap is saved", std::fs::read_to_string(m.dir.join("FPVI/best-laps.txt")).is_ok_and(|t| t.contains("eight = ")));
     m.combo(b'R');
     m.check("Ctrl+Alt+R starts the race over", m.until(3.0, || m.sees("FLY THROUGH THE GATE")));
+    m.tap(b'K');
+    m.check("K stops the race, the drone stays", m.until(1.0, || !m.sees("GATE") && m.sees("ALTITUDE")) && m.log().contains("race: over"));
     m.tap(b'L');
     m.check("L goes back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
     m.wait(0.7);
 }
 
 fn kamikaze(m: &mut Mock) {
-    // Kamikaze: fourth tab, first row on.
+    // Kamikaze: third tab, the big button.
     m.combo(b'D');
-    for _ in 0..3 { m.tap(b'E'); }
-    m.tap(0x0D);
-    m.tap(0x1B);
-    m.combo(b'F');
+    for _ in 0..2 { m.tap(b'E'); }
+    m.check("its tab says START KAMIKAZE", m.sees("START KAMIKAZE"));
+    m.tap(0x20);
     m.check("kamikaze: the charge starts safe", m.until(8.0, || m.sees("CHARGE SAFE")));
     let armed = m.arm();
     m.check("it arms", armed);
@@ -208,8 +208,64 @@ fn kamikaze(m: &mut Mock) {
     m.check("the impact sets off three explosions", m.st()[9] == 3.0);
     m.check("the blast is seen from outside", m.until(1.5, || m.sees("DETONATED") || m.sees("TARGET HIT")));
     m.check("then a new drone at the start", m.until(12.0, || m.sees("CHARGE SAFE") && { let s = m.st(); (s[0] - home[0]).hypot(s[1] - home[1]) < 4.0 }));
+    m.tap(b'K');
+    m.check("K stops the run, the drone stays", m.until(1.0, || !m.sees("CHARGE") && m.sees("ALTITUDE")));
+    m.tap(b'M');
+    m.check("the menu offers it again", m.sees("START KAMIKAZE") || { for _ in 0..2 { m.tap(b'E'); } m.sees("START KAMIKAZE") });
+    m.tap(0x20);
+    m.check("and starts it in the air", m.until(1.0, || m.sees("CHARGE SAFE")));
+    m.wait(0.7);
+    m.combo(b'F');
+    m.check("landed", m.until(9.0, || m.st()[7] == 0.0));
+    m.wait(0.7);
+    m.combo(b'F');
+    m.check("Ctrl+Alt+F after it is free flight, without a charge", m.until(8.0, || m.sees("ALTITUDE")) && !m.sees("CHARGE"));
+    m.wait(0.7);
     m.combo(b'F');
     m.check("and back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
+}
+
+/// Rolls the drone over in acro, drops it on its back and gets it up again with T.
+fn turtle(m: &mut Mock) {
+    m.combo(b'F');
+    m.check("it takes off", m.until(8.0, || m.sees("ALTITUDE")));
+    m.arm();
+    m.tap(b'T');
+    m.check("T does nothing to an upright drone", !m.sees("TURTLE MODE"));
+    let mut down = false;
+    for _ in 0..5 {
+        m.arm();
+        let hold = |m: &mut Mock, secs: f32, roll: f32, thr: f32| {
+            let t = Instant::now();
+            while t.elapsed().as_secs_f32() < secs {
+                m.sticks([roll, 0.0, thr, 0.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
+                m.wait(0.01);
+            }
+        };
+        hold(m, 0.35, 0.0, 0.3);
+        let t = Instant::now();
+        while m.st()[4].abs() < 2.7 && t.elapsed().as_secs_f32() < 1.0 {
+            m.sticks([0.7, 0.0, -0.8, 0.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
+            m.wait(0.004);
+        }
+        for _ in 0..200 {
+            m.sticks([0.0, 0.0, -1.0, 0.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]);
+            m.wait(0.02);
+        }
+        down = m.sees("UPSIDE DOWN");
+        if down { break; }
+        m.tap(b'R');
+        m.wait(0.3);
+    }
+    m.check("dropped on its back, the HUD says so", down);
+    m.tap(b'T');
+    m.check("T starts turtle mode", m.until(1.0, || m.sees("TURTLE MODE")));
+    m.check("it comes up again", m.until(20.0, || m.log().contains("turtle: upright again")));
+    m.check("and the notice goes", m.until(1.0, || !m.sees("TURTLE MODE") && !m.sees("UPSIDE DOWN")));
+    let armed = m.arm();
+    m.check("it arms and flies on", armed);
+    m.tap(b'L');
+    m.check("L goes back to the player", m.until(9.0, || m.st()[7] == 0.0 && m.st()[6] == 0.0 && m.st()[8] == 0.0));
 }
 
 fn main() {
@@ -220,7 +276,8 @@ fn main() {
     std::fs::create_dir_all(dir.join("FPVI")).unwrap();
     std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
     std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
-    std::fs::write(dir.join("FPVI/fpvi.ini"), "radio.device = 15\naudio.enabled = 0\nflight.mode = angle\nrace.arena = eight\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n").unwrap();
+    let mode = if part == "turtle" { "acro" } else { "angle" };
+    std::fs::write(dir.join("FPVI/fpvi.ini"), format!("flight.mode = {mode}\n") + "radio.device = 15\naudio.enabled = 0\nrace.arena = eight\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n").unwrap();
     let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
     std::fs::copy(hook, dir.join("ViceHook.dll")).unwrap();
     let h = load(&dir.join("ViceHook.dll"));
@@ -228,6 +285,11 @@ fn main() {
     load(&dir.join("FPVI.asi"));
     m.check("the plugin runs", m.until(5.0, || m.log().contains("script running")));
 
+    if part == "turtle" {
+        turtle(&mut m);
+        println!("{} failed", m.bad.get());
+        std::process::exit((m.bad.get() > 0) as i32);
+    }
     m.combo(b'D');
     m.check("on foot: Ctrl+Alt+D opens the menu", m.sees("KAMIKAZE"));
     m.combo(b'D');

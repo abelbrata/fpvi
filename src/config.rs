@@ -21,11 +21,13 @@ key.camera  = c               # FPV / chase / line of sight
 key.respawn = r               # same as key.reset
 key.move    = y               # move the player to the drone and stop
 key.props   = p               # new propellers
+key.turtle  = t               # turtle mode: flip a drone that lies on its back over (also the AUX4 switch)
 key.hud     = h               # hide / show the HUD for a clean picture
 key.flymenu = m               # the menu, without Ctrl+Alt
 key.land    = l               # land and go back to the player, without Ctrl+Alt
 key.angle_up   = pageup or ctrl+plus     # tilt the FPV camera up, 1 degree a press, hold for more
 key.angle_down = pagedown or ctrl+minus  # and down
+key.stop    = k               # stop the race or the kamikaze run and fly on freely
 key.detonate = x              # kamikaze mode: set off the charge (also the AUX3 switch)
 
 # ---- radio (USB joystick mode) ---------------------------------------------------------------
@@ -74,7 +76,6 @@ flight.airmode = on           # on, off, radio (your AUX5 switch) or auto
 # All of these are in the menu (Ctrl+Alt+D).
 race.arena     = sand         # sand, climb, roofs, ridge, buckskin, drag, trefoil, sawmill or eight (around you)
 race.laps      = 3            # 1, 2, 3, 5 or 10
-strike.enabled = 0            # 1: the drone carries a charge that goes off on impact
 strike.blast   = medium       # small, medium or large
 strike.targets = 1            # mark a vehicle to hit
 race.gates     = game         # game (the game's ring with an arrow), square, ring, hexagon, diamond or arch
@@ -104,6 +105,8 @@ pub struct Config {
     pub key_respawn: Combo,
     pub key_move: Combo,
     pub key_props: Combo,
+    pub key_stop: Combo,
+    pub key_turtle: Combo,
     pub key_hud: Combo,
     pub key_flymenu: Combo,
     pub key_land: Combo,
@@ -141,7 +144,6 @@ pub struct Config {
     pub update: usize,
     pub arena: usize,
     pub laps: usize,
-    pub strike: bool,
     /// Index into `strike::BLASTS`.
     pub blast: usize,
     pub targets: bool,
@@ -160,6 +162,8 @@ impl Default for Config {
             key_respawn: k("r"),
             key_move: k("y"),
             key_props: k("p"),
+            key_stop: k("k"),
+            key_turtle: k("t"),
             key_hud: k("h"),
             key_flymenu: k("m"),
             key_land: k("l"),
@@ -189,7 +193,6 @@ impl Default for Config {
             update: 1,
             arena: 0,
             laps: 2,
-            strike: false,
             blast: 1,
             targets: true,
         }
@@ -229,7 +232,9 @@ impl Config {
         combo("key.camera", &mut c.key_camera, &mut bad);
         combo("key.respawn", &mut c.key_respawn, &mut bad);
         combo("key.move", &mut c.key_move, &mut bad);
+        combo("key.stop", &mut c.key_stop, &mut bad);
         combo("key.props", &mut c.key_props, &mut bad);
+        combo("key.turtle", &mut c.key_turtle, &mut bad);
         combo("key.hud", &mut c.key_hud, &mut bad);
         combo("key.flymenu", &mut c.key_flymenu, &mut bad);
         combo("key.land", &mut c.key_land, &mut bad);
@@ -292,9 +297,6 @@ impl Config {
         pick("update.mode", &mut c.update, &|v| crate::update::MODES.iter().position(|m| m.eq_ignore_ascii_case(v)));
         pick("race.laps", &mut c.laps, &|v| crate::race::LAP_NAMES.iter().position(|l| *l == v));
         pick("strike.blast", &mut c.blast, &|v| crate::strike::BLASTS.iter().position(|b| b.eq_ignore_ascii_case(v)));
-        if let Some(v) = kv.get("strike.enabled") {
-            c.strike = v != "0";
-        }
         if let Some(v) = kv.get("strike.targets") {
             c.targets = v != "0";
         }
@@ -412,7 +414,7 @@ mod tests {
         assert!(c.spawn.saved.is_none() && !c.spawn.use_saved && !c.perf);
         assert_eq!(c.volume, 0.8);
         assert_eq!((c.update, c.gates, c.analog, c.angle), (1, 0, 0, None));
-        assert_eq!((c.arena, c.laps, c.blast, c.strike, c.targets), (d.arena, d.laps, d.blast, false, true));
+        assert_eq!((c.arena, c.laps, c.blast, c.targets), (d.arena, d.laps, d.blast, true));
         assert_eq!((c.key_flymenu, c.key_land, c.key_detonate), (d.key_flymenu, d.key_land, d.key_detonate));
     }
 

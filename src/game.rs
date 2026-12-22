@@ -1,12 +1,13 @@
 //! A flight: launch, the per-frame tick, camera, streaming focus, HUD and landing.
 //! Everything here runs on the script fiber (natives are only legal there).
 
+use crate::turtle;
 use crate::config::Config;
 use crate::fpv::{self, Api, Camera, Drone, Frame, RaycastHit};
 use crate::hook::{Entity, Hook};
 use crate::audio;
 use crate::calib::Wizard;
-use crate::input::{self, ACT_ANGLE_DOWN, ACT_ANGLE_UP, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_START, ACT_UP, FLYING, MENU, WIZARD};
+use crate::input::{self, ACT_ANGLE_DOWN, ACT_ANGLE_UP, ACT_BOOM, ACT_CHECK, ACT_HUD, ACT_TAB_NEXT, ACT_TAB_PREV, ACT_SETSTART, BUSY, ACT_CALIB, ACT_CANCEL, ACT_CAMERA, ACT_CONFIRM, ACT_DOWN, ACT_FLY, ACT_LEFT, ACT_MENU, ACT_MOVE, ACT_NEXT_DEVICE, ACT_PROPS, ACT_RESET, ACT_RIGHT, ACT_START, ACT_KAMI, ACT_STOP, ACT_TURTLE, ACT_UP, FLYING, MENU, WIZARD};
 use crate::rc;
 use crate::menu::{self, Menu};
 use crate::screens;
@@ -87,6 +88,8 @@ struct Flight {
     boom: Option<modes::Boom>,
     /// The speed one frame ago: an impact has taken most of it already.
     last_speed: f32,
+    /// Seconds it has been lying on its back.
+    on_back: f32,
     /// What the outside cameras see.
     body: crate::body::Body,
 }
@@ -443,6 +446,7 @@ impl Game {
             fps: 0.0,
             probes: 0,
             probe_ms: 0.0,
+            on_back: 0.0,
             body: Default::default(),
             going: None,
             boom: None,
@@ -931,7 +935,7 @@ impl Game {
             menu::Id::Race => racing,
             menu::Id::Arena => settings::ARENA.load(Ordering::Relaxed),
             menu::Id::Laps => settings::LAPS.load(Ordering::Relaxed),
-            menu::Id::Strike => settings::STRIKE.load(Ordering::Relaxed) as i32,
+            menu::Id::Strike => (flying != 0 && settings::STRIKE.load(Ordering::Relaxed)) as i32,
             menu::Id::Blast => settings::BLAST.load(Ordering::Relaxed),
             menu::Id::Targets => settings::TARGETS.load(Ordering::Relaxed) as i32,
         }
@@ -1143,11 +1147,26 @@ impl Game {
                 menu::Id::Race => {
                     self.close_menu(h);
                     if self.racing() {
-                        self.stop(h);
+                        actions |= ACT_STOP;
                     } else {
                         self.close_overlays();
                         self.hold_still(h);
                         self.start_race(h);
+                    }
+                }
+                menu::Id::Strike => {
+                    self.close_menu(h);
+                    if !self.flying() {
+                        actions |= ACT_FLY | ACT_KAMI;
+                    } else if settings::STRIKE.load(Ordering::Relaxed) && !self.racing() {
+                        actions |= ACT_STOP;
+                    } else {
+                        self.stop_mode(h);
+                        self.reset_fuse();
+                        self.next_target();
+                        settings::STRIKE.store(true, Ordering::Relaxed);
+                        log!("kamikaze: started in the air");
+                        h.notify("FPVI: kamikaze. The charge goes live 10 m from the start. K: stop");
                     }
                 }
                 menu::Id::NextTarget => self.next_target(),
@@ -1169,7 +1188,7 @@ impl Game {
             }
         }
         let close = actions & ACT_CANCEL != 0;
-        actions &= !(ACT_START | ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_CHECK | ACT_BOOM | ACT_MOVE | ACT_PROPS);
+        actions &= !(ACT_START | ACT_TAB_PREV | ACT_TAB_NEXT | ACT_CONFIRM | ACT_CANCEL | ACT_UP | ACT_DOWN | ACT_LEFT | ACT_RIGHT | ACT_CAMERA | ACT_RESET | ACT_CHECK | ACT_BOOM | ACT_MOVE | ACT_PROPS | ACT_TURTLE);
         if open_radio && !self.flying() {
             actions |= ACT_CALIB;
         }
@@ -1283,16 +1302,12 @@ impl Game {
             }
             menu::Id::Arena => settings::ARENA.store(v, Relaxed),
             menu::Id::Laps => settings::LAPS.store(v, Relaxed),
-            menu::Id::Strike => {
-                settings::STRIKE.store(v != 0, Relaxed);
-                self.reset_fuse();
-            }
             menu::Id::Blast => settings::BLAST.store(v, Relaxed),
             menu::Id::Targets => settings::TARGETS.store(v != 0, Relaxed),
             menu::Id::Perf => settings::PERF.store(v != 0, Relaxed),
             menu::Id::GameHud => settings::HIDE_GAME_HUD.store(v != 0, Relaxed),
             menu::Id::Updates => settings::UPDATE.store(v, Relaxed),
-            menu::Id::Update | menu::Id::Race | menu::Id::NextTarget | menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
+            menu::Id::Update | menu::Id::Race | menu::Id::Strike | menu::Id::NextTarget | menu::Id::Fly | menu::Id::Drone(_) | menu::Id::SaveHere | menu::Id::Waypoint | menu::Id::ClearStart | menu::Id::Radio => {}
         }
         None
     }
@@ -1311,7 +1326,6 @@ impl Game {
             ("drone.type".to_string(), drones::get(settings::drone()).file.to_string()),
             ("race.arena".to_string(), crate::race::arena(settings::ARENA.load(Relaxed)).id.to_string()),
             ("race.laps".to_string(), crate::race::LAP_NAMES[settings::LAPS.load(Relaxed).clamp(0, 4) as usize].to_string()),
-            ("strike.enabled".to_string(), onoff(settings::STRIKE.load(Relaxed))),
             ("strike.blast".to_string(), crate::strike::BLASTS[settings::BLAST.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
             ("strike.targets".to_string(), onoff(settings::TARGETS.load(Relaxed))),
             ("view.analog".to_string(), crate::analog::LEVELS[settings::ANALOG.load(Relaxed).clamp(0, 2) as usize].to_lowercase()),
@@ -1372,12 +1386,16 @@ impl Game {
                 // the frame (and the flight keys) to itself.
                 self.close_overlays();
                 self.hold_still(h);
+                settings::STRIKE.store(actions & ACT_KAMI != 0, Ordering::Relaxed);
                 self.launch(h);
             }
             return;
         }
         if self.wizard_tick(h, actions) {
             return;
+        }
+        if actions & ACT_STOP != 0 && self.flying() {
+            h.notify(if self.stop_mode(h) { "FPVI: stopped. You fly freely now. L: back to the game" } else { "FPVI: no race or kamikaze run to stop. L: back to the game" });
         }
         let Some(api) = self.api() else { return };
         let mut guard = FLIGHT.grab();
@@ -1418,6 +1436,28 @@ impl Game {
         gamehud::hide(h, settings::HIDE_GAME_HUD.load(Ordering::Relaxed));
         if actions & ACT_PROPS != 0 {
             unsafe { (api.fpv_drone_replace_props)(f.drone) };
+        }
+        if actions & ACT_TURTLE != 0 && f.boom.is_none() && f.going.is_none() {
+            if !turtle::ACTIVE.load(Ordering::Relaxed) && axes(f.frame.rotation).1[2] > 0.5 {
+                h.notify("FPVI: the drone is not on its back");
+            } else {
+                // Broken propellers cannot flip anything.
+                if f.frame.flags & fpv::DRONE_CRASHED != 0 {
+                    unsafe { (api.fpv_drone_replace_props)(f.drone) };
+                }
+                turtle::WANTED.store(true, Ordering::Relaxed);
+            }
+        }
+        match turtle::RESULT.swap(0, Ordering::Relaxed) {
+            1 => {
+                log!("turtle: upright again");
+                h.notify("FPVI: upright again. Throttle down once, then fly on");
+            }
+            2 => {
+                log!("turtle: gave up");
+                h.notify("FPVI: it does not come over here. R puts the drone back");
+            }
+            _ => {}
         }
         if self.boom_tick(h, f, actions & (ACT_RESET | ACT_CHECK) != 0) {
             return;
@@ -1493,6 +1533,12 @@ impl Game {
             f.cam_shown = true;
         }
         let paused = self.still.grab().paused;
+        turtle::UP.store(up[2].to_bits(), Ordering::Relaxed);
+        f.on_back = if up[2] < 0.35 && f.frame.speed_kmh < 4.0 { f.on_back + dt } else { 0.0 };
+        let flipping = turtle::ACTIVE.load(Ordering::Relaxed);
+        if !paused && (flipping || f.on_back > 0.8) {
+            screens::draw_turtle(&Ui::new(h), flipping);
+        }
         if !paused {
             // Under the HUD, so the numbers stay readable.
             let level = settings::ANALOG.load(Ordering::Relaxed);

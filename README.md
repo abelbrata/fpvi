@@ -64,8 +64,9 @@
 - **A 3D preview in the menu** that tilts, turns and climbs with your sticks, so you can see that every channel is right before you fly.
 - **Racing** in nine arenas with gates, laps and saved best times.
 - **Kamikaze mode:** a drone with a charge, a marked target and a real explosion.
+- **Turtle mode:** crashed on its back? **T** flips the drone over and you fly on from there.
 - **A clean picture:** press **H** in flight to hide the drone HUD. The game's own minimap and HUD can go away too.
-- **Tabbed menu** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, SETUP). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
+- **Tabbed menu** (the modes FLY, RACE and KAMIKAZE, then DRONE, OPTIONS and SETUP). **Acro** is the default mode; **angle**, **horizon** and **radio** (your own switch decides) are available.
 - **Arm with sticks** (throttle down, yaw right, pitch down, roll left) or with a switch.
 - **Your own start point:** save any position, or use the waypoint you set on the game map.
 - **Motor sound** from each motor's RPM, a **HUD** (status, battery, speed, altitude, sticks, switches) and three cameras: FPV, chase and line of sight.
@@ -164,6 +165,8 @@ Notes:
 | **C** | Switch camera: FPV, chase, line of sight | while flying |
 | **Page Up / Page Down** or **Ctrl + / Ctrl -** | Camera angle up or down, 1 degree a press, hold for more. Saved for the next flight | while flying |
 | **R** | Back to the start point. In a race: back to the last gate, the clock keeps running | while flying |
+| **T** | Turtle mode: flip a drone that lies on its back over. Again: stop | while flying |
+| **K** | Stop the race or the kamikaze run and fly on freely | while flying |
 | **X** | Set off the charge | in kamikaze mode |
 | **Y** | Move the player to the drone and stop flying | while flying |
 | **P** | New propellers | while flying |
@@ -172,7 +175,14 @@ Notes:
 Keys without Ctrl+Alt only work while the drone is flying and the menu is closed. F8 to F12 are deliberately unused (other mods use them).
 Everything can be changed in `fpvi.ini` (`key.*`).
 
-**Without a radio** (always angle): Enter arms, W/S throttle, A/D yaw, arrow keys pitch and roll, T turtle, B beeper.
+**Without a radio** (always angle): Enter arms, W/S throttle, A/D yaw, arrow keys pitch and roll, B beeper.
+
+### Turtle mode
+
+When the drone lies on its back the HUD says UPSIDE DOWN. Press **T**: FPVI disarms, arms again with the motors running backwards and pushes the drone over.
+Hold the right stick to choose the side yourself. When it is upright, pull the throttle down once and fly on. If it is stuck, FPVI tries the other sides, then gives up; **R** puts it back at the start.
+
+You can also do it all by hand, as on a real quad: put a switch on `radio.aux4`, turn it on, arm and push the stick.
 
 ## Menu
 
@@ -187,14 +197,17 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 
 | Tab | Settings |
 |---|---|
-| **FLY** | Take off / Land, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **FLY** | Free flight, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **RACE** | Start or stop, Arena, Laps, Gates, with a map of the course and your best lap |
+| **KAMIKAZE** | Start or stop, Blast size, Mark a target, Another target |
 | **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
-| **RACE** | Start or quit, Arena, Laps, Gates, with a map of the course and your best lap |
-| **KAMIKAZE** | Kamikaze mode, Blast size, Mark a target, Another target |
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: grain, scan lines and interference in the FPV view), Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, and a row with your version to check or install |
 
-**The big button** starts what the tab is about: START FLYING, START RACE or START KAMIKAZE. In the air it says LAND. **Space** presses it.
+The first three tabs are the ways to fly, the other three hold for all of them.
+
+**The big button** starts the mode whose tab you opened last: START FLYING, START RACE or START KAMIKAZE. While it runs, the same button says LAND, STOP RACE or STOP KAMIKAZE. **Space** presses it.
+Stopping a race or a kamikaze run leaves you in free flight, and so does **K** without the menu.
 
 **Mouse:** point to select, click to change or pick, drag the volume, right click for the previous value. While the menu is open the mouse and
 keyboard stay out of the game, the view on foot stands still and a drone in the air is paused. The game world itself keeps running.
@@ -244,17 +257,17 @@ All of them stand in the world and hold still, also with frame generation (DLSS)
 | Moreau Sawmill Maze | Industrial | Short legs and tight turns at the sawmill. Made for small drones. |
 | Around me: figure eight | Anywhere | A figure eight set up where your character stands. Works in any open place. |
 
-Races have 1, 2, 3, 5 or 10 laps. **R** goes back to the last gate, **Ctrl+Alt+R** starts over, **L** ends the race and gives you your character back.
+Races have 1, 2, 3, 5 or 10 laps. **R** goes back to the last gate, **Ctrl+Alt+R** starts over, **K** stops the race and you fly on, **L** gives you your character back.
 Best laps are kept in `mods\FPVI\best-laps.txt`.
 
 ## Kamikaze
 
-Turn on **Kamikaze mode** in its tab and take off. The charge is safe until the drone has been armed for 1 second and is 10 m from the start
+Open the **KAMIKAZE** tab and press **START KAMIKAZE**, on foot or in the air. **K** stops it. The charge is safe until the drone has been armed for 1 second and is 10 m from the start
 (the HUD changes from CHARGE SAFE to CHARGE LIVE). Then it goes off when you hit something, when you press **X**, or when you switch on **AUX3**.
 You see the blast from outside, and a new drone waits at the start. R skips the wait.
 
 With **Mark a target** on, a vehicle nearby gets a red frame with its distance. An explosion within 7 m of it counts as a hit.
-The explosions are the game's own: they damage cars and people around them and can get the police after you. Kamikaze is off during races.
+The explosions are the game's own: they damage cars and people around them and can get the police after you.
 
 ## Start and reset point
 
@@ -335,14 +348,14 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 111 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 115 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons
 cargo run --release --example presets -- path\to\libfpv.dll   # fly every drone type without the game
 cargo run --release --example uishot -- some\folder           # draw the menu and HUD to SVG
 
-# play the finished mod in a made-up world: shortcuts, a race and a kamikaze run
+# play the finished mod in a made-up world: shortcuts, a race, a kamikaze run and turtle mode
 cargo build --release --examples
 target\release\examples\mockgame.exe target\release\fpvi.dll path\to\libfpv.dll
 

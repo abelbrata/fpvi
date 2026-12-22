@@ -64,8 +64,9 @@
 - **Preview 3D di menu** yang miring, berputar, dan naik mengikuti stik, jadi setiap channel bisa dicek sebelum terbang.
 - **Balapan** di sembilan arena dengan gerbang, putaran, dan rekor waktu yang tersimpan.
 - **Mode kamikaze:** drone bermuatan peledak, sasaran yang ditandai, dan ledakan sungguhan dari game.
+- **Turtle mode:** jatuh terbalik? **T** membalik drone dan Anda lanjut terbang dari situ.
 - **Tampilan bersih:** tekan **H** saat terbang untuk menyembunyikan HUD drone. Minimap dan HUD bawaan game juga bisa disembunyikan.
-- **Menu bertab** (FLY, DRONE, RACE, KAMIKAZE, OPTIONS, SETUP). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
+- **Menu bertab** (mode FLY, RACE, dan KAMIKAZE, lalu DRONE, OPTIONS, dan SETUP). Mode awal **acro**; ada **angle**, **horizon**, dan **radio** (switch Anda yang menentukan).
 - **Arm dengan stik** (throttle bawah, yaw kanan, pitch bawah, roll kiri), atau dengan switch.
 - **Titik start sendiri:** simpan posisi mana pun, atau pakai waypoint di peta game.
 - **Suara motor** dari RPM tiap motor, **HUD** (status, baterai, kecepatan, ketinggian, stik, switch), dan tiga kamera: FPV, chase, line of sight.
@@ -162,6 +163,8 @@ Catatan:
 | **C** | Ganti kamera: FPV, chase, line of sight | saat terbang |
 | **Page Up / Page Down** atau **Ctrl + / Ctrl -** | Sudut kamera naik atau turun, 1 derajat tiap tekan, tahan untuk terus. Tersimpan untuk terbang berikutnya | saat terbang |
 | **R** | Kembali ke titik start. Saat balapan: ke gerbang terakhir, waktu tetap berjalan | saat terbang |
+| **T** | Turtle mode: membalik drone yang jatuh terbalik. Tekan lagi: berhenti | saat terbang |
+| **K** | Hentikan balapan atau kamikaze, lalu lanjut terbang bebas | saat terbang |
 | **X** | Ledakkan muatan | mode kamikaze |
 | **Y** | Pindahkan pemain ke posisi drone dan berhenti terbang | saat terbang |
 | **P** | Baling-baling baru | saat terbang |
@@ -170,7 +173,14 @@ Catatan:
 Tombol tanpa Ctrl+Alt hanya aktif saat drone terbang dan menu tertutup. F8 sampai F12 sengaja tidak dipakai (sudah dipakai mod lain).
 Semuanya bisa diubah di `fpvi.ini` (`key.*`).
 
-**Tanpa radio** (selalu angle): Enter arm, W/S throttle, A/D yaw, panah pitch dan roll, T turtle, B beeper.
+**Tanpa radio** (selalu angle): Enter arm, W/S throttle, A/D yaw, panah pitch dan roll, B beeper.
+
+### Turtle mode
+
+Saat drone terbalik, HUD menampilkan UPSIDE DOWN. Tekan **T**: FPVI melakukan disarm, arm lagi dengan motor berputar terbalik, lalu mendorong drone sampai tegak.
+Tahan stik kanan kalau ingin memilih arahnya sendiri. Setelah tegak, turunkan throttle sekali, lalu terbang lagi. Kalau tersangkut, FPVI mencoba sisi lain, lalu menyerah; **R** mengembalikan drone ke titik start.
+
+Bisa juga manual seperti di quad sungguhan: pasang switch di `radio.aux4`, nyalakan, arm, lalu dorong stik.
 
 ## Menu
 
@@ -185,14 +195,17 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 
 | Tab | Pengaturan |
 |---|---|
-| **FLY** | Take off / Land, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
-| **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
+| **FLY** | Free flight, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
 | **RACE** | Mulai atau berhenti, arena, jumlah putaran, jenis gerbang, peta lintasan, dan rekor Anda |
-| **KAMIKAZE** | Kamikaze mode, Blast, Mark a target, Another target |
+| **KAMIKAZE** | Mulai atau berhenti, Blast, Mark a target, Another target |
+| **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: bintik, garis scanline, dan gangguan gambar di kamera FPV), Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
 
-**Tombol besar** memulai isi tab yang terbuka: START FLYING, START RACE, atau START KAMIKAZE. Di udara tulisannya LAND. **Spasi** menekannya.
+Tiga tab pertama adalah mode terbang, tiga lainnya berlaku untuk semua mode.
+
+**Tombol besar** memulai mode yang tab-nya terakhir dibuka: START FLYING, START RACE, atau START KAMIKAZE. Saat mode itu berjalan, tombolnya menjadi LAND, STOP RACE, atau STOP KAMIKAZE. **Spasi** menekannya.
+Setelah balapan atau kamikaze dihentikan, Anda tetap terbang bebas. **K** melakukan hal yang sama tanpa membuka menu.
 
 **Mouse:** arahkan untuk memilih, klik untuk mengubah, geser bar volume, klik kanan untuk nilai sebelumnya. Selama menu terbuka, mouse dan
 keyboard tidak masuk ke game, kamera diam, dan drone yang sedang terbang di-pause. Dunia gamenya sendiri tetap berjalan.
@@ -242,17 +255,17 @@ Semuanya berdiri di dunia game dan diam, juga dengan frame generation (DLSS). Bu
 | Moreau Sawmill Maze | Industri | Jarak pendek dan tikungan rapat, untuk drone kecil |
 | Around me: figure eight | Di mana saja | Angka delapan di tempat karakter berdiri |
 
-Balapan bisa 1, 2, 3, 5, atau 10 putaran. **R** kembali ke gerbang terakhir, **Ctrl+Alt+R** mengulang dari awal, dan **L** mengakhiri balapan.
+Balapan bisa 1, 2, 3, 5, atau 10 putaran. **R** kembali ke gerbang terakhir, **Ctrl+Alt+R** mengulang dari awal, **K** menghentikan balapan dan Anda lanjut terbang, dan **L** kembali ke karakter.
 Rekor tersimpan di `mods\FPVI\best-laps.txt`.
 
 ## Kamikaze
 
-Nyalakan **Kamikaze mode** di tab-nya, lalu terbang. Muatan aman sampai drone sudah arm 1 detik dan berjarak 10 m dari titik start
+Buka tab **KAMIKAZE** dan tekan **START KAMIKAZE**, di darat maupun di udara. **K** menghentikannya. Muatan aman sampai drone sudah arm 1 detik dan berjarak 10 m dari titik start
 (HUD berubah dari CHARGE SAFE menjadi CHARGE LIVE). Setelah itu drone meledak saat menabrak, saat **X** ditekan, atau saat switch **AUX3** dinyalakan.
 Ledakan terlihat dari luar, lalu drone baru siap di titik start. R melewati jeda itu.
 
 Dengan **Mark a target**, satu kendaraan di sekitar diberi bingkai merah dan jaraknya. Ledakan dalam 7 m darinya dihitung kena.
-Ledakannya memakai ledakan game sendiri: mobil dan orang di sekitarnya ikut kena, dan polisi bisa mengejar Anda. Kamikaze tidak aktif saat balapan.
+Ledakannya memakai ledakan game sendiri: mobil dan orang di sekitarnya ikut kena, dan polisi bisa mengejar Anda.
 
 ## Titik start dan reset
 
@@ -333,14 +346,14 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 111 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 115 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio
 cargo run --release --example presets -- path\ke\libfpv.dll   # terbangkan semua jenis drone tanpa game
 cargo run --release --example uishot -- suatu\folder          # gambar menu dan HUD ke SVG
 
-# mainkan mod jadi di dunia tiruan: tombol, balapan, dan kamikaze
+# mainkan mod jadi di dunia tiruan: tombol, balapan, kamikaze, dan turtle mode
 cargo build --release --examples
 target\release\examples\mockgame.exe target\release\fpvi.dll path\ke\libfpv.dll
 ```

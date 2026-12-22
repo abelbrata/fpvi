@@ -5,6 +5,7 @@
 //! * The ViceHook key handler turns Ctrl+Alt combos into pending actions (the script fiber runs
 //!   them next frame) and forwards the flight keys to libfpv's keyboard fallback.
 
+use crate::turtle;
 use crate::config::Config;
 use crate::fpv::Api;
 use crate::keys::Mods;
@@ -41,6 +42,11 @@ pub const ACT_CHECK: u32 = 1 << 18;
 pub const ACT_BOOM: u32 = 1 << 19;
 /// Space: the big button of the menu.
 pub const ACT_START: u32 = 1 << 22;
+pub const ACT_TURTLE: u32 = 1 << 23;
+/// Stop the race or the kamikaze run, the flight goes on.
+pub const ACT_STOP: u32 = 1 << 24;
+/// With `ACT_FLY`: take off for a kamikaze run. Only the menu sets it.
+pub const ACT_KAMI: u32 = 1 << 25;
 pub const ACT_ANGLE_UP: u32 = 1 << 20;
 pub const ACT_ANGLE_DOWN: u32 = 1 << 21;
 
@@ -159,7 +165,6 @@ fn fpv_key(vk: u32, scan: u8) -> Option<i32> {
         (_, 0x1E) => Some('A' as i32),
         (_, 0x1F) => Some('S' as i32),
         (_, 0x20) => Some('D' as i32),
-        (_, 0x14) => Some('T' as i32),
         (_, 0x30) => Some('B' as i32),
         (0x0D, _) => Some(crate::fpv::key::ENTER),
         (0x25, _) => Some(crate::fpv::key::LEFT),
@@ -258,6 +263,10 @@ pub unsafe extern "C" fn on_key(key: u32, _repeats: u16, scan: u8, _ext: i32, al
                     set(ACT_MOVE)
                 } else if plain(&cfg.key_props) {
                     set(ACT_PROPS)
+                } else if plain(&cfg.key_stop) {
+                    set(ACT_STOP)
+                } else if plain(&cfg.key_turtle) {
+                    set(ACT_TURTLE)
                 } else if plain(&cfg.key_hud) {
                     set(ACT_HUD)
                 } else if plain(&cfg.key_detonate) {
@@ -311,6 +320,7 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
     let mut wanted = DEVICE.load(Ordering::Acquire);
     let mut injecting = false;
     let mut arming = crate::arming::StickArm::default();
+    let mut flip = turtle::Turtle::default();
     let mut last = std::time::Instant::now();
     while !STOP.load(Ordering::Acquire) {
         if !FLYING.load(Ordering::Relaxed) {
@@ -319,13 +329,30 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
                 injecting = false;
             }
             arming.reset();
+            flip = Default::default();
+            turtle::WANTED.store(false, Ordering::Relaxed);
+            turtle::ACTIVE.store(false, Ordering::Relaxed);
             last = std::time::Instant::now();
             std::thread::sleep(Duration::from_millis(50));
             continue;
         }
         if REARM.swap(false, Ordering::AcqRel) {
             arming.reset();
+            flip = Default::default();
         }
+        if turtle::WANTED.swap(false, Ordering::Relaxed) {
+            if flip.active() {
+                flip.stop();
+                arming.reset();
+            } else {
+                flip.start();
+            }
+        }
+        let now = std::time::Instant::now();
+        // The menu holds the drone still: time stops for the flip too.
+        let dt = if MENU.load(Ordering::Relaxed) { 0.0 } else { (now - last).as_secs_f32().min(0.1) };
+        last = now;
+        let up = f32::from_bits(turtle::UP.load(Ordering::Relaxed));
         let now_wanted = DEVICE.load(Ordering::Acquire);
         if now_wanted != wanted {
             wanted = now_wanted;
@@ -345,13 +372,16 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
                 let live = RADIO.read().ok().and_then(|g| *g);
                 let (sources, cal) = live.unwrap_or((cfg.sources, cfg.cal));
                 let mut ch = rc::channels(&snap, d, &sources, &cal);
-                let now = std::time::Instant::now();
-                let dt = (now - last).as_secs_f32().min(0.1);
-                last = now;
                 if crate::settings::STICK_ARM.load(Ordering::Relaxed) {
                     arming.apply(&mut ch, dt);
                 }
                 crate::settings::apply_modes(&mut ch);
+                if let Some(end) = flip.apply(&mut ch, up, dt) {
+                    if end == turtle::End::GaveUp {
+                        arming.reset();
+                    }
+                    turtle::RESULT.store(end as i32 + 1, Ordering::Relaxed);
+                }
                 unsafe { (api.fpv_input_set_channels)(ch.as_ptr(), rc::CHANNELS as u32) };
                 injecting = true;
             }
@@ -361,8 +391,22 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
                 device = None;
                 last_scan = std::time::Instant::now();
             }
+            // The keyboard flies: the flip takes the channels over and gives them back.
+            None if flip.active() => {
+                let mut ch = [0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, -1.0, -1.0];
+                if let Some(end) = flip.apply(&mut ch, up, dt) {
+                    turtle::RESULT.store(end as i32 + 1, Ordering::Relaxed);
+                }
+                unsafe { (api.fpv_input_set_channels)(ch.as_ptr(), rc::CHANNELS as u32) };
+                injecting = true;
+            }
+            None if injecting => {
+                unsafe { (api.fpv_input_clear_channels)() };
+                injecting = false;
+            }
             None => {}
         }
+        turtle::ACTIVE.store(flip.active(), Ordering::Relaxed);
         std::thread::sleep(Duration::from_millis(2));
     }
     unsafe {

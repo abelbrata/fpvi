@@ -137,7 +137,7 @@ fn main() {
         Id::Volume => 8,
         Id::Air => 2,
         Id::Camera | Id::Start | Id::Perf => 0,
-        Id::Fly => 0,
+        Id::Fly | Id::Race | Id::Strike => 0,
         _ => 1,
     };
     let mut p = Preview::default();

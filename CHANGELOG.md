@@ -8,13 +8,15 @@
 - Chase and line of sight show the drone: the game's own race drone flies along. Far away, a tag says where it is.
 - Six gate shapes: the game's ring with an arrow, or square, ring, hexagon, diamond and arch. All are made of the game's own rings.
 - Analog goggles: grain, scan lines and interference over the FPV picture, light or strong (OPTIONS).
+- Turtle mode: T flips a drone that lies on its back over, and you fly on from there.
+- K stops a race or a kamikaze run and leaves you in free flight.
 - The FPVI logo in the menu.
-- A big start button in the menu, on every tab: START FLYING, START RACE or START KAMIKAZE. Click it or press Space.
+- A big button in the menu for each way to fly: START FLYING, START RACE or START KAMIKAZE. While it runs, the same button stops it. Click it or press Space.
 - The motors go quiet when the drone blows up, and while the menu holds it in the air.
 - Camera angle from 0 to 70 degrees: Page Up / Page Down or Ctrl + / Ctrl - in flight, or OPTIONS, Camera angle.
 - Race gates stand in the game world, so they no longer shake with frame generation.
 - Updates: FPVI tells you when a new version is out and installs it from the menu, or by itself if you choose Automatic.
-- The menu has RACE and KAMIKAZE tabs, and RADIO is now SETUP. View and sound settings are together on OPTIONS.
+- The menu starts with the ways to fly, FLY, RACE and KAMIKAZE. DRONE, OPTIONS and SETUP follow. RADIO is now SETUP. View and sound settings are together on OPTIONS.
 - After a crash far from the start, the ground there loads before the drone is put back.
 
 ## 1.1.1
