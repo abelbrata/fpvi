@@ -197,9 +197,9 @@ Open it with **Ctrl+Alt+D**, on foot or while flying.
 
 | Tab | Settings |
 |---|---|
-| **FLY** | Free flight, Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
-| **RACE** | Start or stop, Arena, Laps, Gates, with a map of the course and your best lap |
-| **KAMIKAZE** | Start or stop, Blast size, Mark a target, Another target |
+| **FLY** | Flight mode (**Acro** by default, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **RACE** | Arena, Laps, Gates, with a map of the course and your best lap |
+| **KAMIKAZE** | Blast size, Mark a target, Another target |
 | **DRONE** | The drone to fly. Move over a name to preview it, Enter picks it |
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: grain, scan lines and interference in the FPV view), Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, and a row with your version to check or install |
@@ -266,7 +266,7 @@ Open the **KAMIKAZE** tab and press **START KAMIKAZE**, on foot or in the air. *
 (the HUD changes from CHARGE SAFE to CHARGE LIVE). Then it goes off when you hit something, when you press **X**, or when you switch on **AUX3**.
 You see the blast from outside, and a new drone waits at the start with its motors off. Arm it again to fly: switch off and on, or the stick gesture. R skips the wait.
 
-With **Mark a target** on, a vehicle nearby gets a red frame with its distance. An explosion within 7 m of it counts as a hit.
+With **Mark a target** on, something real gets a thick red frame with its kind and distance, picked at random for every drone: moving or parked cars, boats, trains and aircraft, from 40 to 700 m away. It can only be what the game has around you, so for boats start near the water. An explosion within 7 m counts as a hit, 12 m for boats and trains.
 The explosions are the game's own: they damage cars and people around them and can get the police after you.
 
 ## Start and reset point

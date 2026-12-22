@@ -78,9 +78,10 @@ impl Survey {
 #[derive(Default)]
 pub struct Strike {
     fuse: Fuse,
-    target: Option<(Entity, [f32; 3])>,
+    target: Option<(Entity, [f32; 3], strike::Kind)>,
     looked: Option<Instant>,
-    turn: usize,
+    /// How far the last one was when it was picked.
+    last: Option<f32>,
     hits: u32,
     runs: u32,
     switch: bool,
@@ -390,7 +391,6 @@ impl Game {
         let mut s = self.strike.grab();
         s.target = None;
         s.looked = None;
-        s.turn += 1;
     }
 
     /// A new flight or a new drone: the charge is safe again.
@@ -405,10 +405,10 @@ impl Game {
             return;
         }
         let drone = f.frame.position;
-        if let Some((e, p)) = s.target.as_mut() {
+        if let Some((e, p, _)) = s.target.as_mut() {
             if nat::exists(h, *e) && !nat::is_dead(h, *e) {
                 *p = nat::entity_coords(h, *e);
-                if spawn::distance(*p, drone) < 700.0 {
+                if spawn::distance(*p, drone) < strike::LOST {
                     return;
                 }
             }
@@ -421,10 +421,15 @@ impl Game {
         let all: Vec<(Entity, [f32; 3])> =
             h.vehicles().into_iter().filter(|e| e.valid() && *e != f.vehicle && *e != f.body.entity && !nat::is_dead(h, *e)).map(|e| (e, nat::entity_coords(h, e))).collect();
         // Never next to the player.
-        let far: Vec<f32> = all.iter().map(|(_, p)| if spawn::distance(*p, f.home) < 25.0 { f32::MAX } else { spawn::distance(*p, drone) }).collect();
-        s.target = strike::choose(&far, s.turn).map(|i| all[i]);
-        if s.target.is_some() {
-            log!("kamikaze: target marked, {} vehicles around", all.len());
+        let near: Vec<(Entity, [f32; 3], f32)> = all.iter().filter(|(_, p)| spawn::distance(*p, f.home) >= 25.0).map(|&(e, p)| (e, p, spawn::distance(p, drone))).filter(|c| strike::in_range(c.2)).collect();
+        let seen: Vec<(f32, strike::Kind)> = near.iter().map(|&(e, _, d)| (d, nat::vehicle_kind(h, e))).collect();
+        if let Some(i) = strike::choose(&seen, s.last, &mut strike::random) {
+            let (d, kind) = seen[i];
+            s.target = Some((near[i].0, near[i].1, kind));
+            s.last = Some(d);
+            let count = |k: strike::Kind| seen.iter().filter(|c| c.1 == k).count();
+            use strike::Kind::*;
+            log!("kamikaze: target marked, {} at {d:.0} m, out of {} moving, {} parked, {} boats, {} trains, {} aircraft", kind.name(), count(Moving), count(Parked), count(Boat), count(Train), count(Aircraft));
         }
     }
 
@@ -443,7 +448,7 @@ impl Game {
         let touch = f.frame.impacts[..n].iter().filter(|i| i.speed >= strike::FUSE_SPEED).max_by(|a, b| a.speed.total_cmp(&b.speed)).copied();
         if live && (touch.is_some() || detonate || flipped) {
             let at = touch.map(|i| i.position).filter(|p| p.iter().all(|v| v.is_finite()) && spawn::distance(*p, f.frame.position) < 20.0).unwrap_or(f.frame.position);
-            let hit = Hit { speed_kmh: f.last_speed.max(f.frame.speed_kmh), miss: s.target.map(|(_, p)| spawn::distance(p, at)) };
+            let hit = Hit { speed_kmh: f.last_speed.max(f.frame.speed_kmh), miss: s.target.map(|(_, p, _)| spawn::distance(p, at)), reach: s.target.map_or(strike::HIT_RADIUS, |t| t.2.reach()) };
             s.runs += 1;
             s.hits += hit.on_target() as u32;
             drop(s);
@@ -451,7 +456,7 @@ impl Game {
             return true;
         }
         f.last_speed = f.frame.speed_kmh;
-        let view = screens::StrikeView { live, target: s.target.map(|(_, p)| p), hits: s.hits, runs: s.runs };
+        let view = screens::StrikeView { live, target: s.target.map(|(_, p, k)| (p, k.name())), hits: s.hits, runs: s.runs };
         drop(s);
         screens::draw_strike(&Ui::new(h), &view, cam, settings::HUD.load(Ordering::Relaxed));
         false

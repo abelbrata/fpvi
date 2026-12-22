@@ -120,11 +120,11 @@ fn gates(log: &str) -> Vec<[f32; 3]> {
 }
 
 fn race(m: &mut Mock) {
-    // Race: second tab, first row.
+    // Race: second tab, the big button.
     m.combo(b'D');
     m.tap(b'E');
     m.check("the RACE tab shows the arena", m.sees("Around me") && m.sees("BEST LAP"));
-    m.tap(0x0D);
+    m.tap(0x20);
     m.check("the race starts", m.until(20.0, || m.sees("FLY THROUGH THE GATE")));
     let g = gates(&m.log());
     m.check(&format!("{} gates placed", g.len()), g.len() == 8);
@@ -348,6 +348,7 @@ fn main() {
     let mut m = Mock { key: get!(h, "mock_key"), state: get!(h, "mock_state"), text: get!(h, "mock_text"), dir: dir.clone(), channels: None, bad: Default::default() };
     load(&dir.join("FPVI.asi"));
     m.check("the plugin runs", m.until(5.0, || m.log().contains("script running")));
+    m.wait(0.5); // it registers for the keys right after that
 
     if part == "turtle" || part == "blasts" {
         if part == "turtle" { turtle(&mut m) } else { blasts(&mut m) }

@@ -795,27 +795,58 @@ pub fn draw_angle(ui: &Ui, degrees: i32) {
 /// Kamikaze mode in flight: the state of the charge, the target and the score.
 pub struct StrikeView {
     pub live: bool,
-    pub target: Option<[f32; 3]>,
+    /// Where it is and what it is.
+    pub target: Option<([f32; 3], &'static str)>,
     pub hits: u32,
     pub runs: u32,
 }
 
-pub fn draw_strike(ui: &Ui, s: &StrikeView, c: &fpv::Camera, text: bool) {
-    if let Some(p) = s.target {
-        let d = crate::spawn::distance(p, c.position);
-        let top = [p[0], p[1], p[2] + 0.6];
-        if let Some(([x, y], z)) = project(c, c.fov_y_degrees, ui.a, top) {
-            // Corner brackets about the size of a car.
-            let r = (2.6 / z * 0.5 / (c.fov_y_degrees.to_radians() / 2.0).tan()).clamp(0.016, 0.20);
-            if (r..ui.a - r).contains(&x) && (r..1.0 - r).contains(&y) {
-                for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                    let (cx, cy, l, w) = (x + sx * r, y + sy * r, r * 0.45, 0.0022);
-                    ui.rect(if sx < 0.0 { cx } else { cx - l }, cy - w / 2.0, l, w, ui::DANGER);
-                    ui.rect(cx - w / 2.0, if sy < 0.0 { cy } else { cy - l }, w, l, ui::DANGER);
-                }
-            }
+/// Thick red corners round the target and a tag with what and how far it is, all with a dark edge so they show
+/// on bright sand too. Out of view: a big arrow towards it.
+fn draw_target(ui: &Ui, c: &fpv::Camera, p: [f32; 3], label: &str) {
+    const EDGE: u32 = 0x0b0f14d8;
+    let fov = c.fov_y_degrees;
+    let tag_w = ui::text_w(label, 0.024) + 0.036;
+    let tag = |x: f32, y: f32| {
+        let x = x.clamp(tag_w / 2.0 + 0.02, ui.a - tag_w / 2.0 - 0.02);
+        ui.round(x - tag_w / 2.0, y, tag_w, 0.040, 0.010, EDGE);
+        ui.fit(label, x, y + 0.0085, 0.024, ui::DANGER, 1, tag_w - 0.02);
+    };
+    let top = [p[0], p[1], p[2] + 0.6];
+    let seen = project(c, fov, ui.a, top).filter(|([x, y], _)| (0.10..ui.a - 0.10).contains(x) && (0.19..0.84).contains(y));
+    let Some(([x, y], z)) = seen else {
+        let [x, y, _] = to_camera(c, top);
+        let l = x.hypot(y).max(1e-3);
+        let (dx, dy) = if x.hypot(y) < 0.01 { (0.0, 1.0) } else { (x / l, -y / l) };
+        let (cx, cy) = (ui.a / 2.0 + dx * 0.24, 0.48 + dy * 0.24);
+        let arrow = |long: f32, wide: f32, back: f32, color: u32| {
+            ui.poly(&[[cx + dx * long, cy + dy * long], [cx - dx * back - dy * wide, cy - dy * back + dx * wide], [cx - dx * back + dy * wide, cy - dy * back - dx * wide]], color);
+        };
+        arrow(0.074, 0.048, 0.008, EDGE);
+        arrow(0.058, 0.034, 0.0, ui::DANGER);
+        tag(cx - dx * (0.03 + tag_w / 2.0 * dx.abs()), cy - dy * 0.05 - 0.02);
+        return;
+    };
+    // About the size of a car, never too small to see, and inside the picture.
+    let room = (x - 0.02).min(ui.a - x - 0.02).min(y - 0.13).min(0.90 - y);
+    let r = (3.0 / z * 0.5 / (fov.to_radians() / 2.0).tan()).clamp(0.034, 0.20).min(room);
+    for (w, l, color) in [(0.0115, r * 0.55 + 0.003, EDGE), (0.0065, r * 0.55, ui::DANGER)] {
+        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            // Both arms reach round the corner, so it is closed.
+            let (cx, cy, h) = (x + sx * r, y + sy * r, w / 2.0);
+            ui.rect(if sx < 0.0 { cx - h } else { cx - l }, cy - h, l + h, w, color);
+            ui.rect(cx - h, if sy < 0.0 { cy - h } else { cy - l }, w, l + h, color);
         }
-        draw_pointer(ui, c, c.fov_y_degrees, top, &format!("{d:.0} m"), ui::DANGER, true);
+    }
+    ui.round(x - 0.006, y - 0.006, 0.012, 0.012, 0.006, EDGE);
+    ui.round(x - 0.004, y - 0.004, 0.008, 0.008, 0.004, ui::DANGER);
+    let above = y - r - 0.054;
+    tag(x, if above > 0.13 { above } else { y + r + 0.014 });
+}
+
+pub fn draw_strike(ui: &Ui, s: &StrikeView, c: &fpv::Camera, text: bool) {
+    if let Some((p, name)) = s.target {
+        draw_target(ui, c, p, &format!("{name}  {:.0} m", crate::spawn::distance(p, c.position)));
     }
     if !text {
         return;
@@ -1105,7 +1136,7 @@ mod tests {
     #[test]
     fn hints_wrap_into_few_lines() {
         let m = Menu::new(&|_| 0);
-        for it in &m.items {
+        for it in m.items.iter().filter(|i| i.tab < TABS.len()) {
             let lines = wrap(it.hint(), 0.0175, 0.5);
             assert!(!lines.is_empty() && lines.len() <= 3, "{}: {} lines", it.label, lines.len());
         }
@@ -1169,8 +1200,8 @@ mod tests {
                     assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, gate {p:?}");
                 }
                 let rec = Recorder::new();
-                draw_strike(&Ui::with(&rec, a), &StrikeView { live: false, target: Some(p), hits: 99, runs: 100 }, &c, true);
-                draw_blast(&Ui::with(&rec, a), &crate::strike::Hit { speed_kmh: 188.0, miss: Some(388.0) }, 1.0);
+                draw_strike(&Ui::with(&rec, a), &StrikeView { live: false, target: Some((p, "AIRCRAFT")), hits: 99, runs: 100 }, &c, true);
+                draw_blast(&Ui::with(&rec, a), &crate::strike::Hit { speed_kmh: 188.0, miss: Some(388.0), reach: 7.0 }, 1.0);
                 assert_eq!(rec.outside(a, screen(a)), None, "aspect {a}, target {p:?}");
             }
         }

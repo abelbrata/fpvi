@@ -73,6 +73,9 @@ fn native(id: u64, a: &[u64]) -> [u64; 4] {
     match id {
         0x6471F11FF69D8A77 => [1, 1, 0, 0],
         0x6C660BB25792A0F9 => if a[0] == 1 { let mut p = *ME.lock().unwrap(); p[2] = 1.0 + ground(p[0], p[1]).unwrap_or(5.0); out(p) } else { out(car(a[0] - 100)) },
+        0x6DEF2C9A2589560C => [a[0], 0, 0, 0],
+        0xA48BC4EA86630383 => [(a[0] == 104) as u64, 0, 0, 0],
+        0x5ACC207E04945AEF => [((a[0] % 2) as f32 * 9.0).to_bits() as u64, 0, 0, 0],
         0x18AFB44582A4E077 => [0; 4],
         0xD1F0E9882BD42914 => [1, 0, 0, 0],
         0xF848F103C6D37271 | 0x622A2E49ED7C4747 => [1, 0, 0, 0],

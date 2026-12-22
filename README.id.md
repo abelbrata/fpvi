@@ -195,9 +195,9 @@ Buka dengan **Ctrl+Alt+D**, di darat maupun saat terbang.
 
 | Tab | Pengaturan |
 |---|---|
-| **FLY** | Free flight, Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
-| **RACE** | Mulai atau berhenti, arena, jumlah putaran, jenis gerbang, peta lintasan, dan rekor Anda |
-| **KAMIKAZE** | Mulai atau berhenti, Blast, Mark a target, Another target |
+| **FLY** | Flight mode (**Acro** bawaan, Angle, Horizon, Radio), Air mode, Start point, Save start here, Start at map waypoint, Forget saved start |
+| **RACE** | Arena, jumlah putaran, jenis gerbang, peta lintasan, dan rekor Anda |
+| **KAMIKAZE** | Blast, Mark a target, Another target |
 | **DRONE** | Drone yang diterbangkan. Arahkan ke namanya untuk melihat preview, Enter memilih |
 | **OPTIONS** | Camera, Camera angle, Drone HUD, Analog goggles (Off, Light, Strong: bintik, garis scanline, dan gangguan gambar di kamera FPV), Hide game HUD, Motor sound, Volume |
 | **SETUP** | Radio setup, Arm with sticks, Stick display, Performance info, New versions, dan baris versi untuk mengecek atau memasang pembaruan |
@@ -264,7 +264,7 @@ Buka tab **KAMIKAZE** dan tekan **START KAMIKAZE**, di darat maupun di udara. **
 (HUD berubah dari CHARGE SAFE menjadi CHARGE LIVE). Setelah itu drone meledak saat menabrak, saat **X** ditekan, atau saat switch **AUX3** dinyalakan.
 Ledakan terlihat dari luar, lalu drone baru siap di titik start dengan motor mati. Arm lagi untuk terbang: switch dimatikan lalu dinyalakan, atau gerakan stik. R melewati jeda itu.
 
-Dengan **Mark a target**, satu kendaraan di sekitar diberi bingkai merah dan jaraknya. Ledakan dalam 7 m darinya dihitung kena.
+Dengan **Mark a target**, satu sasaran diberi bingkai merah tebal beserta jenis dan jaraknya, dipilih acak untuk tiap drone: mobil yang berjalan atau parkir, kapal, kereta, dan pesawat, dari 40 sampai 700 m. Pilihannya hanya yang ada di sekitar Anda, jadi untuk kapal mulailah di dekat air. Ledakan dalam 7 m dihitung kena, 12 m untuk kapal dan kereta.
 Ledakannya memakai ledakan game sendiri: mobil dan orang di sekitarnya ikut kena, dan polisi bisa mengejar Anda.
 
 ## Titik start dan reset

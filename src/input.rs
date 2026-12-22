@@ -13,6 +13,8 @@ use crate::rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
+use windows_sys::Win32::System::Threading::GetCurrentProcessId;
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use windows_sys::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use std::sync::atomic::AtomicU64;
@@ -129,7 +131,17 @@ fn with_tracked(m: Mods, now: u64) -> Mods {
     Mods { ctrl: m.ctrl || on(0), alt: m.alt || on(1), shift: m.shift || on(2) }
 }
 
+/// The keyboard as Windows sees it, while the game's window is in front. Anything held in another window is
+/// not meant for the game.
 fn modifiers() -> Mods {
+    let ours = unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+        pid == GetCurrentProcessId()
+    };
+    if !ours {
+        return Mods::default();
+    }
     let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000 != 0;
     Mods { ctrl: down(VK_CONTROL), alt: down(VK_MENU), shift: down(VK_SHIFT) }
 }

@@ -54,6 +54,9 @@ pub const TAB_DRONE: usize = 3;
 const TAB_OPTIONS: usize = 4;
 const TAB_SETUP: usize = 5;
 
+/// What runs right now: known to the menu for its big button, but no row on any tab.
+const NO_TAB: usize = usize::MAX;
+
 /// The most rows any tab shows.
 pub const MAX_ROWS: usize = 7;
 
@@ -129,9 +132,7 @@ impl Item {
             (Some(c), _) => c[self.value.clamp(0, c.len() as i32 - 1) as usize].to_string(),
             (None, Id::Volume) => format!("{} %", self.value * 10),
             (None, Id::Angle) => format!("{}°", self.value),
-            (None, Id::Fly) => if self.value != 0 { "Land" } else { "Take off" }.to_string(),
             (None, Id::Drone(_)) => if self.value != 0 { "In use" } else { "Choose" }.to_string(),
-            (None, Id::Race | Id::Strike) => if self.value != 0 { "Stop" } else { "Start" }.to_string(),
             (None, Id::NextTarget) => "Next".to_string(),
             (None, Id::SaveHere) => "Save".to_string(),
             (None, Id::Waypoint) => "Set".to_string(),
@@ -143,7 +144,7 @@ impl Item {
     /// One line about what the selected setting does.
     pub fn hint(&self) -> &'static str {
         match self.id {
-            Id::Fly => "Fly freely, or land and go back to your character. Ctrl+Alt+F does the same at any time.",
+            Id::Fly | Id::Race | Id::Strike => "",
             Id::Drone(i) => crate::drones::get(i as i32).about,
             Id::GameHud => "The game's own minimap and HUD go away while you fly.",
             Id::Mode => "Acro: you control the rotation rate. Angle and Horizon level the drone. Radio: your AUX2 switch.",
@@ -162,12 +163,10 @@ impl Item {
             Id::Analog => "Grain, scan lines and interference in the FPV camera, like analog goggles. Drawn over the picture.",
             Id::Sticks => "The two stick squares and the switch lights in the corners.",
             Id::StickArm => "Arm: throttle down, yaw right, pitch down, roll left, hold 1 s. The mirror image disarms.",
-            Id::Race => "Go to the arena and race. R: back to the last gate. Ctrl+Alt+R: start over. K: stop racing and fly on.",
             Id::Arena => crate::race::arena(self.value).about,
-            Id::Laps => "Laps in a race. Courses that end somewhere else are always one run.",
-            Id::Strike => "Fly with a charge. Live 1 s after arming and 10 m from the start, it goes off on impact. K: stop and fly on without it.",
-            Id::Blast => "How big the explosion is.",
-            Id::Targets => "Marks a real vehicle on the road. Come within 7 m of it to score a hit.",
+            Id::Laps => "Courses that end somewhere else are always one run. R: back to the last gate. Ctrl+Alt+R: start over. K: stop racing.",
+            Id::Blast => "How big the explosion is. The charge is live 1 s after arming and 10 m from the start, then goes off on impact.",
+            Id::Targets => "Marks something real at random, near or far: a car, a boat, a train or an aircraft. Come close to score.",
             Id::Updates => "At the start of the game: tell you about a new version, install it by itself, or never look.",
             Id::Update => match self.value {
                 3 => "A new version is ready to install. Your settings and calibration stay.",
@@ -175,7 +174,7 @@ impl Item {
                 6 => "It did not work, your version is unchanged. The reason is in fpvi.log.",
                 _ => "Look for a new version on GitHub now.",
             },
-            Id::NextTarget => "Pick another vehicle.",
+            Id::NextTarget => "Pick another one at random.",
             Id::Radio => "Find your radio's axes and switches (not while flying).",
         }
     }
@@ -202,7 +201,7 @@ impl Menu {
     /// `values` gives each item's starting value; the order here is the order on screen.
     pub fn new(values: &dyn Fn(Id) -> i32) -> Menu {
         let mut rows: Vec<(usize, Id, &'static str)> = vec![
-            (TAB_FLY, Id::Fly, "Free flight"),
+            (NO_TAB, Id::Fly, ""),
             (TAB_FLY, Id::Mode, "Flight mode"),
             (TAB_FLY, Id::Air, "Air mode"),
             (TAB_FLY, Id::Start, "Start point"),
@@ -212,11 +211,11 @@ impl Menu {
         ];
         rows.extend(crate::drones::DRONES.iter().enumerate().map(|(i, d)| (TAB_DRONE, Id::Drone(i as u8), d.name)));
         rows.extend([
-            (TAB_RACE, Id::Race, "Race"),
+            (NO_TAB, Id::Race, ""),
             (TAB_RACE, Id::Arena, "Arena"),
             (TAB_RACE, Id::Laps, "Laps"),
             (TAB_RACE, Id::Gates, "Gates"),
-            (TAB_STRIKE, Id::Strike, "Kamikaze"),
+            (NO_TAB, Id::Strike, ""),
             (TAB_STRIKE, Id::Blast, "Blast"),
             (TAB_STRIKE, Id::Targets, "Mark a target"),
             (TAB_STRIKE, Id::NextTarget, "Another target"),
@@ -456,7 +455,7 @@ mod tests {
         assert_eq!(m.sel, n - 1);
         assert_eq!(m.current().id, Id::ClearStart);
         m.down();
-        assert_eq!(m.current().id, Id::Fly);
+        assert_eq!(m.current().id, Id::Mode);
     }
 
     #[test]
@@ -465,7 +464,7 @@ mod tests {
         m.down();
         m.tab_by(1);
         assert_eq!((m.tab, m.sel), (TAB_RACE, 0)); // the selection starts at the top of a new tab
-        assert_eq!(m.current().id, Id::Race);
+        assert_eq!(m.current().id, Id::Arena);
         m.tab_by(2);
         assert_eq!(m.current().id, Id::Drone(4)); // opens on the drone in use
         m.tab_by(-3);
@@ -482,7 +481,7 @@ mod tests {
         m.select(Id::Volume);
         assert_eq!((m.tab, m.current().id), (TAB_OPTIONS, Id::Volume));
         m.select(Id::Mode);
-        assert_eq!((m.tab, m.sel), (0, 1));
+        assert_eq!((m.tab, m.sel), (0, 0));
     }
 
     #[test]
@@ -549,16 +548,16 @@ mod tests {
     }
 
     #[test]
-    fn the_first_row_takes_off_and_lands() {
+    fn only_the_big_button_starts_a_mode() {
         let mut m = menu();
-        assert_eq!((m.current().id, m.current().text().as_str()), (Id::Fly, "Take off"));
-        assert_eq!(m.enter(), Event::Open(Id::Fly));
-        m.set(Id::Fly, 1);
-        assert_eq!(m.current().text(), "Land");
+        for _ in 0..TABS.len() {
+            assert!(!m.rows().iter().any(|i| matches!(i.id, Id::Fly | Id::Race | Id::Strike)));
+            m.tab_by(1);
+        }
     }
 
     #[test]
     fn every_item_has_a_hint_that_is_not_empty() {
-        assert!(menu().items.iter().all(|i| !i.hint().is_empty() && !i.text().is_empty()));
+        assert!(menu().items.iter().filter(|i| i.tab != NO_TAB).all(|i| !i.hint().is_empty() && !i.text().is_empty()));
     }
 }

@@ -155,7 +155,7 @@ fn main() {
         ("gates_4", 1920.0, Id::Gates, false, true),
         ("gates_5", 1920.0, Id::Gates, false, true),
         ("options", 1920.0, Id::Angle, false, true),
-        ("kamikaze", 1920.0, Id::Strike, false, true),
+        ("kamikaze", 1920.0, Id::Blast, false, true),
         ("narrow", 1080.0, Id::Drone(2), false, true),
     ] {
         let mut m = Menu::new(&values);
@@ -206,7 +206,9 @@ fn main() {
         screens::draw_race(ui, &r, &cam, 83.0, true, true);
         screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None);
     }, String::new());
-    let s = screens::StrikeView { live: true, target: Some([4.0, 38.0, 0.5]), hits: 3, runs: 5 };
+    let s = screens::StrikeView { live: true, target: Some(([4.0, 38.0, 0.5], "BOAT")), hits: 3, runs: 5 };
+    let away = screens::StrikeView { live: true, target: Some(([90.0, 20.0, 0.5], "VEHICLE")), hits: 3, runs: 5 };
+    shot("strike_away", 1920.0, 1080.0, &|ui| screens::draw_strike(ui, &away, &cam, true), String::new());
     shot("strike_hud", 1920.0, 1080.0, &|ui| {
         screens::draw_strike(ui, &s, &cam, true);
         screens::draw_hud(ui, &fr, View::Fpv, 0.0, 1.0, true, true, None);

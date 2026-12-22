@@ -1417,6 +1417,7 @@ impl Game {
                 self.close_overlays();
                 self.hold_still(h);
                 settings::STRIKE.store(actions & ACT_KAMI != 0, Ordering::Relaxed);
+                self.next_target();
                 self.launch(h);
             }
             return;

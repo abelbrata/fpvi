@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Kamikaze targets are picked at random: moving and parked cars, boats, trains and aircraft, from 40 to 700 m away.
+- The target marker is thicker and bigger, has a dark edge, and says what the target is and how far.
+- Boats and trains count as hit within 12 m, everything else within 7 m as before.
+- FLY, RACE and KAMIKAZE lost their start row: the big button starts and stops each mode.
+- Ctrl, Alt or Shift held in another window no longer blocks the mod's keys.
+
 ## 1.2.0
 
 - Fixed: Ctrl+Alt shortcuts did nothing while flying. Windows does not always report Ctrl and Alt to a mod during a flight, so FPVI now also follows the key events itself. New single keys work in flight too: M opens the menu, L lands.

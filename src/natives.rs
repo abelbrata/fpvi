@@ -8,6 +8,11 @@ const IS_WAYPOINT_ACTIVE: u64 = 0x3954A11BDFD4E440;
 const GET_WAYPOINT_COORDS: u64 = 0x3C0878C4D64CF2F8;
 const PLAYER_PED_ID: u64 = 0x6471F11FF69D8A77;
 const GET_ENTITY_COORDS: u64 = 0x6C660BB25792A0F9;
+const GET_ENTITY_MODEL: u64 = 0x6DEF2C9A2589560C;
+const GET_ENTITY_SPEED: u64 = 0x5ACC207E04945AEF;
+const IS_ENTITY_IN_AIR: u64 = 0xB68DFF497791C813;
+const IS_THIS_MODEL_A_BOAT: u64 = 0xA48BC4EA86630383;
+const IS_THIS_MODEL_A_TRAIN: u64 = 0x3E120E8B03F73707;
 const GET_ENTITY_HEADING: u64 = 0x91D0AAF83DCF226A;
 const IS_ENTITY_DEAD: u64 = 0x18AFB44582A4E077;
 const GET_VEHICLE_PED_IS_USING: u64 = 0xE5D157829F6B52FE;
@@ -79,6 +84,25 @@ pub fn waypoint(h: &Hook) -> Option<[f32; 3]> {
 
 pub fn is_dead(h: &Hook, e: Entity) -> bool {
     h.call(IS_ENTITY_DEAD, &[e.0, e.1])[0] as u32 != 0
+}
+
+/// What sort of vehicle it is, for a target.
+pub fn vehicle_kind(h: &Hook, e: Entity) -> crate::strike::Kind {
+    use crate::strike::Kind;
+    let model = h.call(GET_ENTITY_MODEL, &[e.0, e.1])[0];
+    let yes = |id: u64, args: &[u64]| h.call(id, args)[0] as u32 != 0;
+    let speed = f32::from_bits(h.call(GET_ENTITY_SPEED, &[e.0, e.1])[0] as u32);
+    if yes(IS_THIS_MODEL_A_BOAT, &[model]) {
+        Kind::Boat
+    } else if yes(IS_THIS_MODEL_A_TRAIN, &[model]) {
+        Kind::Train
+    } else if speed > 5.0 && yes(IS_ENTITY_IN_AIR, &[e.0, e.1]) {
+        Kind::Aircraft
+    } else if speed > 1.0 {
+        Kind::Moving
+    } else {
+        Kind::Parked
+    }
 }
 
 /// The vehicle the ped sits in; an invalid entity when on foot.
