@@ -233,16 +233,34 @@ fn sea(m: &mut Mock, all: bool) {
     m.tap(0x20);
     m.check("the race starts", m.until(12.0, || m.log().contains("launched at")));
     m.wait(0.5);
+    m.wait(0.5);
     let from = m.st();
     m.wait(2.5);
     let s = m.st();
-    m.check(&format!("the drone stands still, camera at {:.1} {:.1} {:.1}", s[0], s[1], s[2]), (0..3).all(|i| (s[i] - from[i]).abs() < 0.1));
+    m.check(&format!("the drone stands still, camera at {:.2} {:.2} {:.2}, from {:.2} {:.2} {:.2}", s[0], s[1], s[2], from[0], from[1], from[2]), (0..3).all(|i| (s[i] - from[i]).abs() < 0.1));
     if all {
         m.check("above the water", s[2] > 13.0 && s[2] < 14.5);
     } else {
         m.check("on land, at another gate", s[1] < 50.0 && m.log().contains("so it starts at gate"));
     }
     m.log().lines().filter(|l| l.contains("race:") && !l.contains("raised")).for_each(|l| println!("     {l}"));
+}
+
+/// Dalton Trefoil in the woods: it has to find the clearing.
+fn woods(m: &mut Mock) {
+    m.combo(b'D');
+    m.tap(b'E');
+    m.tap(0x20);
+    m.check("the race starts", m.until(25.0, || m.log().contains("launched at")));
+    m.wait(0.5);
+    let s = m.st();
+    let clear = |x: f32, y: f32| (x - 1750.0).abs() < 125.0 && (y + 870.0).abs() < 125.0;
+    m.check(&format!("the start is in the clearing: {:.0} {:.0}", s[0], s[1]), clear(s[0], s[1]));
+    let log = m.log();
+    let gates = log.lines().find_map(|l| l.split_once("gates at [[")).map_or("", |g| g.1);
+    let gates: Vec<Vec<f32>> = gates.trim_end_matches(']').split("], [").map(|g| g.split(", ").filter_map(|v| v.parse().ok()).collect()).collect();
+    m.check("and so are all 12 gates", gates.len() == 12 && gates.iter().all(|g| clear(g[0], g[1])));
+    log.lines().filter(|l| l.contains("race:")).for_each(|l| println!("     {l}"));
 }
 
 fn blasts(m: &mut Mock) {
@@ -359,8 +377,9 @@ fn main() {
     std::fs::create_dir_all(dir.join("FPVI")).unwrap();
     std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
     std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
+    let arena = if part == "woods" { "trefoil" } else { "eight" };
     let mode = if part == "turtle" { "acro" } else { "angle" };
-    std::fs::write(dir.join("FPVI/fpvi.ini"), format!("flight.mode = {mode}\n") + "radio.device = 15\naudio.enabled = 0\nrace.arena = eight\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n").unwrap();
+    std::fs::write(dir.join("FPVI/fpvi.ini"), format!("flight.mode = {mode}\nradio.device = 15\naudio.enabled = 0\nrace.arena = {arena}\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n")).unwrap();
     let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
     std::fs::copy(hook, dir.join("ViceHook.dll")).unwrap();
     let h = load(&dir.join("ViceHook.dll"));
@@ -371,6 +390,11 @@ fn main() {
 
     if let Ok(water) = std::env::var("MOCK_SEA") {
         sea(&mut m, water == "all");
+        println!("{} failed", m.bad.get());
+        std::process::exit((m.bad.get() > 0) as i32);
+    }
+    if part == "woods" {
+        woods(&mut m);
         println!("{} failed", m.bad.get());
         std::process::exit((m.bad.get() > 0) as i32);
     }

@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::marker::{self, Look};
+use crate::open::{self, Field, Spot};
 use crate::race::{self, Event, Race};
 use crate::strike::{self, Fuse, Hit};
 use std::sync::RwLock;
@@ -64,10 +65,90 @@ fn is_dry(solid: Option<f32>, water: Option<f32>) -> bool {
     water.is_none() && solid.is_some_and(|z| z > SEA + 0.4)
 }
 
+/// Measuring the surroundings of a course, point by point.
+struct Scan {
+    field: Field,
+    /// The next point, over and over until all have ground.
+    i: usize,
+    /// Ground first, then what stands between the points.
+    walls: bool,
+    started: Instant,
+    /// The middle of the course has ground.
+    loaded: Option<Instant>,
+    leaves: usize,
+}
+
+/// Measuring takes this much of a frame.
+const SCAN_BUDGET: f32 = 0.005;
+/// The rest of the surroundings may take this long to load after the middle.
+const SCAN_PATIENCE: f32 = 4.0;
+
+impl Scan {
+    /// One frame. True when done.
+    fn tick(&mut self, h: &Hook, c: [f32; 2], ped: Entity) -> bool {
+        nat::set_focus(h, [c[0], c[1], 40.0], [0.0; 3]);
+        nat::request_collision(h, [c[0], c[1], 40.0]);
+        let t = Instant::now();
+        let busy = || t.elapsed().as_secs_f32() < SCAN_BUDGET;
+        if self.loaded.is_none() {
+            if nat::line_probe(h, [c[0], c[1], 900.0], [c[0], c[1], -60.0], ped).is_some() {
+                self.loaded = Some(t);
+            }
+            return self.started.elapsed().as_secs_f32() > spawn::STREAM_TIMEOUT;
+        }
+        let n = self.field.spots.len();
+        let late = self.loaded.is_some_and(|l| l.elapsed().as_secs_f32() > SCAN_PATIENCE);
+        if !self.walls {
+            for _ in 0..if late { 0 } else { n } {
+                let i = self.i;
+                self.i = (i + 1) % n;
+                if self.field.spots[i].ground.is_none() {
+                    let [x, y] = self.field.at(i);
+                    let down = |leaves: bool| if leaves { nat::leaf_probe(h, [x, y, 900.0], [x, y, -60.0], ped) } else { nat::line_probe(h, [x, y, 900.0], [x, y, -60.0], ped) }.map(|g| g.end[2]);
+                    if let Some(z) = down(false) {
+                        let leaves = down(true).is_some_and(|top| top > z + 1.0);
+                        self.leaves += leaves as usize;
+                        let water = nat::water_height(h, [x, y, 60.0]).filter(|w| *w > z);
+                        self.field.spots[i] = Spot { ground: Some(z), water: !is_dry(Some(z), water), blocked: leaves };
+                    }
+                }
+                if !busy() {
+                    return false;
+                }
+            }
+            // Every point was tried in this frame, or it takes too long.
+            if !late && self.field.spots.iter().any(|s| s.ground.is_none()) {
+                return false;
+            }
+            (self.walls, self.i) = (true, 0);
+        }
+        // Trunks, poles and walls between a point and the next two.
+        while self.i < n {
+            let i = self.i;
+            self.i += 1;
+            for j in [(i % open::SIDE + 1 < open::SIDE).then_some(i + 1), (i + open::SIDE < n).then_some(i + open::SIDE)].into_iter().flatten() {
+                let (a, b) = (self.field.at(i), self.field.at(j));
+                if let (Some(za), Some(zb)) = (self.field.spots[i].ground, self.field.spots[j].ground) {
+                    if nat::leaf_probe(h, [a[0], a[1], za + 2.5], [b[0], b[1], zb + 2.5], ped).is_some() {
+                        self.field.spots[i].blocked = true;
+                        self.field.spots[j].blocked = true;
+                    }
+                }
+            }
+            if !busy() {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 /// Measuring the ground for a course, gate by gate.
 pub struct Survey {
     arena: usize,
     pos: Vec<[f32; 3]>,
+    /// Looking for an open place first.
+    scan: Option<Scan>,
     /// The gate being measured, then the leg being checked.
     i: usize,
     legs: bool,
@@ -165,6 +246,7 @@ impl Game {
             arena: n,
             // Heights still to be measured start as the wanted distance above the ground.
             pos: race::places(a, [p[0], p[1]]),
+            scan: a.center.filter(|_| a.open).map(|c| Scan { field: Field::new(c), i: 0, walls: false, started: Instant::now(), loaded: None, leaves: 0 }),
             i: 0,
             legs: false,
             launch: Vec::new(),
@@ -186,6 +268,25 @@ impl Game {
         let ui = Ui::new(h);
         let done = if s.legs { n + s.i } else { s.i };
         screens::draw_loading(&ui, a.name, done as f32 / (2 * n) as f32);
+        if let (Some(scan), Some(c)) = (s.scan.as_mut(), a.center) {
+            if !scan.tick(h, c, ped) {
+                return None;
+            }
+            let gates: Vec<[f32; 2]> = a.gates.iter().map(|g| [g.0, g.1]).collect();
+            let place = scan.field.fit(c, &gates, race::RUN_UP);
+            let count = |f: fn(&Spot) -> bool| scan.field.spots.iter().filter(|s| f(s)).count();
+            log!(
+                "race: looked around in {:.1} s: {} points, {} unknown, {} water, {} blocked ({} by leaves); {place:?}",
+                scan.started.elapsed().as_secs_f32(), scan.field.spots.len(), count(|s| s.ground.is_none()), count(|s| s.water), count(|s| s.blocked), scan.leaves
+            );
+            for (p, g) in s.pos.iter_mut().zip(&gates) {
+                let q = place.put(*g);
+                (p[0], p[1]) = (c[0] + q[0], c[1] + q[1]);
+            }
+            s.pos.rotate_left(place.first);
+            s.scan = None;
+            s.waited = 0.0;
+        }
         // The first place loads from far away, its neighbours come with it.
         let patience = if s.i == 0 && !s.legs { spawn::STREAM_TIMEOUT } else { 2.5 };
         let ground = |x: f32, y: f32, top: f32| {
@@ -239,11 +340,22 @@ impl Game {
                 let (solid, water) = ground(x, y, g.pos[2] + 8.0);
                 let stand = solid.unwrap_or(-60.0);
                 s.launch.push(race::Launch {
-                    dry: is_dry(solid, water),
-                    clear: nat::line_probe(h, [x, y, stand + 1.0], g.pos, ped).is_none(),
+                    dry: is_dry(solid, water) && nat::leaf_probe(h, [x, y, stand + 40.0], [x, y, stand + 1.0], ped).is_none(),
+                    clear: nat::leaf_probe(h, [x, y, stand + 1.0], g.pos, ped).is_none(),
                     climb: g.pos[2] - stand,
                 });
-                race::lift_leg(&mut s.pos, p, q, &mut |a, b| nat::line_probe(h, a, b, ped).is_none());
+                race::lift_leg(&mut s.pos, p, q, &mut |p, q| {
+                    if !a.open {
+                        return nat::line_probe(h, p, q, ped).is_none();
+                    }
+                    // Room for the whole gate, and no leaves in it.
+                    let l = (q[0] - p[0]).hypot(q[1] - p[1]).max(0.1);
+                    let side = [(q[1] - p[1]) / l * a.radius, (p[0] - q[0]) / l * a.radius];
+                    [(0.0, 0.0), (1.0, 0.0), (-1.0, 0.0), (0.0, -0.6)].iter().all(|&(r, u)| {
+                        let off = |v: [f32; 3]| [v[0] + side[0] * r, v[1] + side[1] * r, v[2] + a.radius * u];
+                        nat::leaf_probe(h, off(p), off(q), ped).is_none()
+                    })
+                });
                 if before != (s.pos[p][2], s.pos[q][2]) {
                     log!("race: gates {p} and {q} raised to {:.0} and {:.0}", s.pos[p][2], s.pos[q][2]);
                 }
@@ -255,7 +367,7 @@ impl Game {
             if a.circuit && !s.launch.is_empty() {
                 let first = race::first_gate(&s.launch);
                 if first > 0 {
-                    log!("race: water at the start, so it starts at gate {first}");
+                    log!("race: water or trees at the start, so it starts at gate {first}");
                     s.pos.rotate_left(first);
                 }
                 s.launch.clear(); // once

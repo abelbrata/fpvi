@@ -37,6 +37,13 @@ fn say(s: String) {
 }
 
 /// Solid height: None over deep sea, and where nothing is loaded.
+/// `MOCK_WOODS`: trees on the middle of Dalton Trefoil, with a clearing north-west of it.
+pub fn woods(x: f32, y: f32) -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("MOCK_WOODS").is_ok());
+    let (x, y) = (x - 1850.0, y + 980.0);
+    *ON && !((x + 100.0).abs() < 125.0 && (y - 110.0).abs() < 125.0)
+}
+
 fn ground(x: f32, y: f32) -> Option<f32> {
     let at = FOCUS.lock().unwrap().unwrap_or_else(|| { let m = ME.lock().unwrap(); [m[0], m[1]] });
     if (at[0] - x).hypot(at[1] - y) > 250.0 {
@@ -48,7 +55,7 @@ fn ground(x: f32, y: f32) -> Option<f32> {
     let mut z = 5.0 + 3.0 * (x * 0.02).sin() + 2.0 * (y * 0.03).cos();
     // Houses, 40 m apart, 15 m high; none within 60 m of where the player stands.
     let (hx, hy) = (x.rem_euclid(80.0), y.rem_euclid(80.0));
-    if (10.0..26.0).contains(&hx) && (10.0..26.0).contains(&hy) && (x - 100.0).hypot(y - 50.0) > 70.0 {
+    if std::env::var("MOCK_WOODS").is_err() && (10.0..26.0).contains(&hx) && (10.0..26.0).contains(&hy) && (x - 100.0).hypot(y - 50.0) > 70.0 {
         z += 15.0;
     }
     Some(z)
@@ -101,7 +108,9 @@ fn native(id: u64, a: &[u64]) -> [u64; 4] {
             for i in 0..=n {
                 let k = i as f32 / n as f32;
                 let s = [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
-                let Some(z) = ground(s[0], s[1]) else { continue };
+                let Some(mut z) = ground(s[0], s[1]) else { continue };
+                // Woods 9 m high, for probes that ask for leaves (256).
+                if a[4] & 256 != 0 && woods(s[0], s[1]) { z += 9.0; }
                 if s[2] <= z {
                     let end = if d[2] < -0.5 * l { [s[0], s[1], z] } else { s };
                     *HIT.lock().unwrap() = (end, if d[2] < -0.5 * l { [0.0, 0.0, 1.0] } else { [-d[0] / l, -d[1] / l, -d[2] / l] });

@@ -22,6 +22,7 @@ pub mod log;
 pub mod marker;
 pub mod menu;
 pub mod natives;
+pub mod open;
 pub mod plugin;
 pub mod preview;
 pub mod race;

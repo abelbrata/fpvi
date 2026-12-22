@@ -15,6 +15,8 @@ pub struct Arena {
     pub center: Option<[f32; 2]>,
     /// Laps back to the first gate, or one run to the last.
     pub circuit: bool,
+    /// Belongs in the open: it is moved and turned until nothing is in the way. The others want buildings.
+    pub open: bool,
     /// Half the width of the square gates.
     pub radius: f32,
     /// Metres east and north of the centre, and above whatever is there.
@@ -25,7 +27,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "sand", name: "Ocean Beach Slalom", kind: "Beach",
         about: "Left, right, left down the sand, then home along the water with the throttle open.",
-        center: Some([2148.0, 650.0]), circuit: true, radius: 3.0,
+        center: Some([2148.0, 650.0]), circuit: true, open: true, radius: 3.0,
         gates: &[
             (0.0, 70.0, 3.0), (-14.0, 35.0, 3.0), (8.0, 0.0, 3.0), (-14.0, -35.0, 3.0), (8.0, -70.0, 3.0), (-6.0, -108.0, 4.0),
             (24.0, -132.0, 5.0), (40.0, -95.0, 3.0), (42.0, -35.0, 3.0), (40.0, 25.0, 3.0), (32.0, 75.0, 4.0), (10.0, 98.0, 5.0),
@@ -34,7 +36,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "climb", name: "Little Cuba Climb", kind: "City",
         about: "Every gate is higher than the last, up past the roofs. Then one long dive back to the street.",
-        center: Some([-1100.0, 250.0]), circuit: true, radius: 4.0,
+        center: Some([-1100.0, 250.0]), circuit: true, open: false, radius: 4.0,
         gates: &[
             (-70.0, -70.0, 8.0), (10.0, -80.0, 16.0), (75.0, -50.0, 25.0), (85.0, 30.0, 35.0), (35.0, 85.0, 45.0), (-40.0, 80.0, 54.0),
             (-80.0, 20.0, 60.0), (-45.0, -25.0, 64.0), (15.0, 5.0, 58.0),
@@ -43,7 +45,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "roofs", name: "Downtown Rooftops", kind: "City",
         about: "Zigzag from roof to roof between the towers. The gates sit on whatever is below them.",
-        center: Some([-100.0, 30.0]), circuit: true, radius: 4.5,
+        center: Some([-100.0, 30.0]), circuit: true, open: false, radius: 4.5,
         gates: &[
             (0.0, 90.0, 8.0), (45.0, 40.0, 8.0), (100.0, 50.0, 10.0), (60.0, -5.0, 8.0), (90.0, -65.0, 10.0), (25.0, -50.0, 8.0),
             (-20.0, -100.0, 10.0), (-45.0, -40.0, 8.0), (-105.0, -30.0, 10.0), (-60.0, 20.0, 8.0), (-70.0, 80.0, 10.0),
@@ -52,7 +54,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "ridge", name: "Kalaga Crossover", kind: "Mountain",
         about: "An hourglass across the slopes. You pass the middle twice, from both sides.",
-        center: Some([-4010.0, 7230.0]), circuit: true, radius: 4.0,
+        center: Some([-4010.0, 7230.0]), circuit: true, open: true, radius: 4.0,
         gates: &[
             (-90.0, 120.0, 6.0), (-20.0, 140.0, 7.0), (60.0, 125.0, 6.0), (95.0, 70.0, 6.0), (40.0, 20.0, 7.0), (-30.0, -25.0, 6.0),
             (-85.0, -75.0, 6.0), (-60.0, -130.0, 7.0), (15.0, -140.0, 6.0), (80.0, -115.0, 6.0), (70.0, -55.0, 7.0), (10.0, 0.0, 8.0),
@@ -62,7 +64,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "buckskin", name: "Buckskin Arrowhead", kind: "Wetland",
         about: "A huge arrowhead, low over the swamp. Two long straights and two very sharp corners.",
-        center: Some([-4000.0, 860.0]), circuit: true, radius: 3.5,
+        center: Some([-4000.0, 860.0]), circuit: true, open: true, radius: 3.5,
         gates: &[
             (0.0, 160.0, 3.0), (60.0, 70.0, 3.0), (125.0, -20.0, 3.0), (170.0, -120.0, 4.0), (80.0, -95.0, 3.0), (0.0, -55.0, 4.0),
             (-80.0, -95.0, 3.0), (-170.0, -120.0, 4.0), (-125.0, -20.0, 3.0), (-60.0, 70.0, 3.0),
@@ -71,7 +73,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "drag", name: "Runway Drag", kind: "Speed",
         about: "A drag strip at the airport with a chicane to spoil it. Full throttle, then brake.",
-        center: Some([-1650.0, -550.0]), circuit: true, radius: 4.0,
+        center: Some([-1650.0, -550.0]), circuit: true, open: true, radius: 4.0,
         gates: &[
             (-120.0, -35.0, 3.0), (-10.0, -35.0, 3.0), (50.0, -8.0, 4.0), (110.0, -35.0, 3.0), (175.0, -35.0, 3.0), (205.0, 0.0, 6.0),
             (170.0, 35.0, 3.0), (70.0, 35.0, 3.0), (-50.0, 35.0, 3.0), (-165.0, 35.0, 3.0), (-195.0, 0.0, 6.0),
@@ -80,7 +82,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "trefoil", name: "Dalton Trefoil", kind: "Island",
         about: "Three loops like a clover leaf on Dalton Island. Always turning, never the same corner.",
-        center: Some([1850.0, -980.0]), circuit: true, radius: 3.5,
+        center: Some([1850.0, -980.0]), circuit: true, open: true, radius: 3.5,
         gates: &[
             // Starts in the middle of the island: the eastern end is over the sea.
             (-50.0, 0.0, 5.0), (-74.0, -43.0, 4.0), (-60.0, -104.0, 4.0), (0.0, -85.0, 4.0), (25.0, -43.0, 5.0), (74.0, -43.0, 4.0),
@@ -90,7 +92,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "sawmill", name: "Moreau Sawmill Maze", kind: "Industrial",
         about: "Short legs and tight turns at the sawmill. Made for small drones.",
-        center: Some([-3520.0, 7559.0]), circuit: true, radius: 2.5,
+        center: Some([-3520.0, 7559.0]), circuit: true, open: false, radius: 2.5,
         gates: &[
             (-45.0, -40.0, 4.0), (-45.0, 0.0, 4.0), (-45.0, 40.0, 5.0), (-20.0, 55.0, 5.0), (-10.0, 20.0, 4.0), (-10.0, -20.0, 4.0),
             (10.0, -48.0, 5.0), (25.0, -20.0, 4.0), (25.0, 20.0, 4.0), (42.0, 50.0, 5.0), (60.0, 20.0, 4.0), (60.0, -25.0, 4.0),
@@ -100,7 +102,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "eight", name: "Around me: figure eight", kind: "Anywhere",
         about: "A figure eight set up where your character stands. Works in any open place.",
-        center: None, circuit: true, radius: 3.0,
+        center: None, circuit: true, open: false, radius: 3.0,
         gates: &[
             (20.0, 18.0, 3.0), (48.0, 14.0, 4.0), (48.0, -14.0, 3.0), (20.0, -18.0, 3.0), (-20.0, 18.0, 3.0), (-48.0, 14.0, 4.0),
             (-48.0, -14.0, 3.0), (-20.0, -18.0, 3.0),

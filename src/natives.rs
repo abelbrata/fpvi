@@ -58,6 +58,7 @@ const SET_VEHICLE_ENGINE_ON: u64 = 0x3465D18749B305EB;
 pub const DEFAULT_SCRIPTED_CAMERA: u32 = 0x019286A9;
 /// Shape test types: map, vehicles, ped capsules, ragdolls, objects. Foliage stays fly-through.
 pub const PROBE_TYPES: i32 = 1 | 2 | 4 | 8 | 16;
+const FOLIAGE: i32 = 256;
 
 pub fn player_ped(h: &Hook) -> Entity {
     let r = h.call(PLAYER_PED_ID, &[]);
@@ -264,9 +265,18 @@ pub struct Probe {
 
 /// One synchronous line probe. `ignore` is not hit (the player's ped).
 pub fn line_probe(h: &Hook, from: [f32; 3], to: [f32; 3], ignore: Entity) -> Option<Probe> {
+    probe(h, from, to, ignore, PROBE_TYPES)
+}
+
+/// The same, and leaves and bushes count too.
+pub fn leaf_probe(h: &Hook, from: [f32; 3], to: [f32; 3], ignore: Entity) -> Option<Probe> {
+    probe(h, from, to, ignore, PROBE_TYPES | FOLIAGE)
+}
+
+fn probe(h: &Hook, from: [f32; 3], to: [f32; 3], ignore: Entity, types: i32) -> Option<Probe> {
     let a = v3(from[0], from[1], from[2]);
     let c = v3(to[0], to[1], to[2]);
-    let test = h.call(SHAPE_TEST_LOS_PROBE, &[a[0], a[1], c[0], c[1], i(PROBE_TYPES) | 0, ignore.0, ignore.1, i(0)])[0] as u32 as i32;
+    let test = h.call(SHAPE_TEST_LOS_PROBE, &[a[0], a[1], c[0], c[1], i(types), ignore.0, ignore.1, i(0)])[0] as u32 as i32;
     if test == 0 {
         return None; // no free shape test
     }
