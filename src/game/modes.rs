@@ -56,6 +56,14 @@ pub struct Course {
     refused: bool,
 }
 
+/// About where the sea is. Ground this low is its bed, whether or not the game tells of water there.
+const SEA: f32 = 0.0;
+
+/// Can a drone stand there? `water` is only given when it is above the ground.
+fn is_dry(solid: Option<f32>, water: Option<f32>) -> bool {
+    water.is_none() && solid.is_some_and(|z| z > SEA + 0.4)
+}
+
 /// Measuring the ground for a course, gate by gate.
 pub struct Survey {
     arena: usize,
@@ -63,6 +71,8 @@ pub struct Survey {
     /// The gate being measured, then the leg being checked.
     i: usize,
     legs: bool,
+    /// The place to start through each gate.
+    launch: Vec<race::Launch>,
     ground: Option<f32>,
     waited: f32,
     last: Instant,
@@ -157,6 +167,7 @@ impl Game {
             pos: race::places(a, [p[0], p[1]]),
             i: 0,
             legs: false,
+            launch: Vec::new(),
             ground: a.center.is_none().then_some(p[2] - 1.0),
             waited: 0.0,
             last: Instant::now(),
@@ -222,6 +233,16 @@ impl Game {
                     return None;
                 }
                 let before = (s.pos[p][2], s.pos[q][2]);
+                // Could the race start here?
+                let g = race::aim(&s.pos, a.circuit, a.radius)[p];
+                let [x, y] = race::launch_place(&g);
+                let (solid, water) = ground(x, y, g.pos[2] + 8.0);
+                let stand = solid.unwrap_or(-60.0);
+                s.launch.push(race::Launch {
+                    dry: is_dry(solid, water),
+                    clear: nat::line_probe(h, [x, y, stand + 1.0], g.pos, ped).is_none(),
+                    climb: g.pos[2] - stand,
+                });
                 race::lift_leg(&mut s.pos, p, q, &mut |a, b| nat::line_probe(h, a, b, ped).is_none());
                 if before != (s.pos[p][2], s.pos[q][2]) {
                     log!("race: gates {p} and {q} raised to {:.0} and {:.0}", s.pos[p][2], s.pos[q][2]);
@@ -231,19 +252,28 @@ impl Game {
                 continue;
             }
             // Last, the launch place.
+            if a.circuit && !s.launch.is_empty() {
+                let first = race::first_gate(&s.launch);
+                if first > 0 {
+                    log!("race: water at the start, so it starts at gate {first}");
+                    s.pos.rotate_left(first);
+                }
+                s.launch.clear(); // once
+            }
             let gates = race::aim(&s.pos, a.circuit, a.radius);
             let g = gates[0];
-            let l = g.dir[0].hypot(g.dir[1]).max(0.1);
-            let [x, y, z] = [g.pos[0] - g.dir[0] / l * 10.0, g.pos[1] - g.dir[1] / l * 10.0, g.pos[2]];
+            let ([x, y], z) = (race::launch_place(&g), g.pos[2]);
             nat::set_focus(h, [x, y, z + 2.0], [0.0; 3]);
             nat::request_collision(h, [x, y, z]);
             let (solid, water) = ground(x, y, z + 8.0);
             if solid.is_none() && s.waited < spawn::STREAM_TIMEOUT {
                 return None;
             }
-            let stand = water.or(solid).unwrap_or(z);
-            // Water does not carry a drone, and neither does ground that never loaded.
-            set_pad((water.is_some() || solid.is_none()).then_some([x, y, stand + 0.05, 1.5]));
+            // Water does not carry a drone, and neither does ground that never loaded. Above the waves, then.
+            let dry = is_dry(solid, water);
+            let stand = if dry { solid.unwrap_or(z) } else { water.or(solid).map_or(z, |w| w.max(SEA) + 1.5) };
+            log!("race: start on ground {solid:?}, water {water:?}");
+            set_pad((!dry).then_some([x, y, stand + 0.05, 1.5]));
             let heading = spawn::heading_of([g.pos[0] - x, g.pos[1] - y, 0.0]).unwrap_or(0.0);
             log!("race: {} ready, start {x:.0} {y:.0} {stand:.1}, gates at {:?}", a.name, gates.iter().map(|g| g.pos.map(|v| v.round() as i32)).collect::<Vec<_>>());
             return Some(Some((Point { pos: [x, y, stand + 0.05], heading }, gates)));

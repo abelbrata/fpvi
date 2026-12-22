@@ -226,6 +226,25 @@ fn kamikaze(m: &mut Mock) {
 }
 
 /// Blast after blast with the motors at full power: every new drone has to stand on its feet.
+/// A race whose first gate is over water: `north`, or `all` when there is no land at all.
+fn sea(m: &mut Mock, all: bool) {
+    m.combo(b'D');
+    m.tap(b'E');
+    m.tap(0x20);
+    m.check("the race starts", m.until(12.0, || m.log().contains("launched at")));
+    m.wait(0.5);
+    let from = m.st();
+    m.wait(2.5);
+    let s = m.st();
+    m.check(&format!("the drone stands still, camera at {:.1} {:.1} {:.1}", s[0], s[1], s[2]), (0..3).all(|i| (s[i] - from[i]).abs() < 0.1));
+    if all {
+        m.check("above the water", s[2] > 13.0 && s[2] < 14.5);
+    } else {
+        m.check("on land, at another gate", s[1] < 50.0 && m.log().contains("so it starts at gate"));
+    }
+    m.log().lines().filter(|l| l.contains("race:") && !l.contains("raised")).for_each(|l| println!("     {l}"));
+}
+
 fn blasts(m: &mut Mock) {
     m.combo(b'D');
     for _ in 0..2 { m.tap(b'E'); }
@@ -350,6 +369,11 @@ fn main() {
     m.check("the plugin runs", m.until(5.0, || m.log().contains("script running")));
     m.wait(0.5); // it registers for the keys right after that
 
+    if let Ok(water) = std::env::var("MOCK_SEA") {
+        sea(&mut m, water == "all");
+        println!("{} failed", m.bad.get());
+        std::process::exit((m.bad.get() > 0) as i32);
+    }
     if part == "turtle" || part == "blasts" {
         if part == "turtle" { turtle(&mut m) } else { blasts(&mut m) }
         println!("{} failed", m.bad.get());

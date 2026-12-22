@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dalton Trefoil starts in the middle of the island, no longer in the sea. Every circuit now starts at a gate with dry ground before it, and where there is none the drone waits above the waves.
 - Kamikaze targets are picked at random: moving and parked cars, boats, trains and aircraft, from 40 to 700 m away.
 - The target marker is thicker and bigger, has a dark edge, and says what the target is and how far.
 - Boats and trains count as hit within 12 m, everything else within 7 m as before.

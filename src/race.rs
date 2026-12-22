@@ -82,8 +82,9 @@ pub const ARENAS: [Arena; 9] = [
         about: "Three loops like a clover leaf on Dalton Island. Always turning, never the same corner.",
         center: Some([1850.0, -980.0]), circuit: true, radius: 3.5,
         gates: &[
-            (120.0, 0.0, 4.0), (74.0, 43.0, 4.0), (25.0, 43.0, 5.0), (0.0, 85.0, 4.0), (-60.0, 104.0, 4.0), (-74.0, 43.0, 4.0),
+            // Starts in the middle of the island: the eastern end is over the sea.
             (-50.0, 0.0, 5.0), (-74.0, -43.0, 4.0), (-60.0, -104.0, 4.0), (0.0, -85.0, 4.0), (25.0, -43.0, 5.0), (74.0, -43.0, 4.0),
+            (120.0, 0.0, 4.0), (74.0, 43.0, 4.0), (25.0, 43.0, 5.0), (0.0, 85.0, 4.0), (-60.0, 104.0, 4.0), (-74.0, 43.0, 4.0),
         ],
     },
     Arena {
@@ -257,6 +258,35 @@ pub fn lift_leg(pos: &mut [V3], a: usize, b: usize, clear: &mut dyn FnMut(V3, V3
     }
 }
 
+/// How far before its gate a race starts, in metres.
+pub const RUN_UP: f32 = 10.0;
+
+/// Where the drone would wait to start through `g`.
+pub fn launch_place(g: &Gate) -> [f32; 2] {
+    let l = g.dir[0].hypot(g.dir[1]).max(0.1);
+    [g.pos[0] - g.dir[0] / l * RUN_UP, g.pos[1] - g.dir[1] / l * RUN_UP]
+}
+
+/// The place to start through one gate, as measured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Launch {
+    /// Solid ground above the water.
+    pub dry: bool,
+    /// Nothing between it and the gate.
+    pub clear: bool,
+    /// How far the gate is above it.
+    pub climb: f32,
+}
+
+/// Which gate a circuit starts with: the first one when the drone can stand there, else the best dry one.
+pub fn first_gate(all: &[Launch]) -> usize {
+    if all.first().is_none_or(|l| l.dry) {
+        return 0;
+    }
+    let cost = |l: &Launch| l.climb.abs() + if l.clear { 0.0 } else { 1000.0 };
+    (0..all.len()).filter(|&i| all[i].dry).min_by(|&a, &b| cost(&all[a]).total_cmp(&cost(&all[b]))).unwrap_or(0)
+}
+
 /// Points every gate along the course.
 pub fn aim(pos: &[V3], circuit: bool, radius: f32) -> Vec<Gate> {
     let n = pos.len();
@@ -417,6 +447,18 @@ mod tests {
         let mut pos = places(a, [0.0, 0.0]);
         ease(&mut pos, a.circuit);
         aim(&pos, a.circuit, a.radius)
+    }
+
+    #[test]
+    fn a_race_does_not_start_in_the_water_when_there_is_land() {
+        let l = |dry, clear, climb| Launch { dry, clear, climb };
+        let sea = l(false, true, 4.0);
+        assert_eq!(first_gate(&[l(true, false, 30.0), l(true, true, 3.0)]), 0); // it stands: leave it
+        assert_eq!(first_gate(&[sea, l(true, false, 3.0), l(true, true, 9.0), l(true, true, 4.0)]), 3);
+        assert_eq!(first_gate(&[sea, l(true, false, 3.0), sea]), 1);
+        assert_eq!((first_gate(&[sea, sea]), first_gate(&[])), (0, 0));
+        let g = aim(&[[0.0, 0.0, 5.0], [0.0, 50.0, 20.0]], false, 3.0)[0];
+        assert_eq!(launch_place(&g), [0.0, -RUN_UP]);
     }
 
     #[test]

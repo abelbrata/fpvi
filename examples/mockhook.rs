@@ -119,7 +119,13 @@ fn native(id: u64, a: &[u64]) -> [u64; 4] {
             }
             [2, 0, 0, 0]
         }
-        0xD77EC09603574DC0 => [0; 4],
+        0xD77EC09603574DC0 => {
+            // A flood 12 m high: north of the player, or everywhere.
+            static SEA: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| std::env::var("MOCK_SEA").unwrap_or_default());
+            let wet = SEA.as_str() == "all" || (SEA.as_str() == "north" && v3(a)[1] > 50.0);
+            if wet { unsafe { *(a[2] as *mut f32) = 12.0 } }
+            [wet as u64, 0, 0, 0]
+        }
         _ => [0; 4],
     }
 }
