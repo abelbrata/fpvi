@@ -37,11 +37,13 @@ fn say(s: String) {
 }
 
 /// Solid height: None over deep sea, and where nothing is loaded.
-/// `MOCK_WOODS`: trees on the middle of Dalton Trefoil, with a clearing north-west of it.
-pub fn woods(x: f32, y: f32) -> bool {
-    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("MOCK_WOODS").is_ok());
-    let (x, y) = (x - 1850.0, y + 980.0);
-    *ON && !((x + 100.0).abs() < 125.0 && (y - 110.0).abs() < 125.0)
+/// `MOCK_WOODS`: trees round Runway Drag, a trunk every 9 m, with a clearing north of it; `all`: without one.
+/// Their leaves are unknown to probes, as in the game.
+fn trunk(x: f32, y: f32) -> bool {
+    static WOODS: std::sync::LazyLock<Option<String>> = std::sync::LazyLock::new(|| std::env::var("MOCK_WOODS").ok());
+    let Some(woods) = WOODS.as_ref() else { return false };
+    let clear = woods != "all" && (x + 1650.0).abs() < 232.0 && (y + 450.0).abs() < 62.0;
+    !clear && x.rem_euclid(9.0) < 1.0 && y.rem_euclid(9.0) < 1.0
 }
 
 fn ground(x: f32, y: f32) -> Option<f32> {
@@ -109,8 +111,7 @@ fn native(id: u64, a: &[u64]) -> [u64; 4] {
                 let k = i as f32 / n as f32;
                 let s = [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
                 let Some(mut z) = ground(s[0], s[1]) else { continue };
-                // Woods 9 m high, for probes that ask for leaves (256).
-                if a[4] & 256 != 0 && woods(s[0], s[1]) { z += 9.0; }
+                if trunk(s[0], s[1]) { z += 12.0; }
                 if s[2] <= z {
                     let end = if d[2] < -0.5 * l { [s[0], s[1], z] } else { s };
                     *HIT.lock().unwrap() = (end, if d[2] < -0.5 * l { [0.0, 0.0, 1.0] } else { [-d[0] / l, -d[1] / l, -d[2] / l] });

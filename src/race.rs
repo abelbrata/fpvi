@@ -15,7 +15,8 @@ pub struct Arena {
     pub center: Option<[f32; 2]>,
     /// Laps back to the first gate, or one run to the last.
     pub circuit: bool,
-    /// Belongs in the open: it is moved and turned until nothing is in the way. The others want buildings.
+    /// Belongs in the open: it is moved and turned until nothing is in the way.
+    /// The others want buildings, or are known to be free where they are.
     pub open: bool,
     /// Half the width of the square gates.
     pub radius: f32,
@@ -27,7 +28,7 @@ pub const ARENAS: [Arena; 9] = [
     Arena {
         id: "sand", name: "Ocean Beach Slalom", kind: "Beach",
         about: "Left, right, left down the sand, then home along the water with the throttle open.",
-        center: Some([2148.0, 650.0]), circuit: true, open: true, radius: 3.0,
+        center: Some([2148.0, 650.0]), circuit: true, open: false, radius: 3.0,
         gates: &[
             (0.0, 70.0, 3.0), (-14.0, 35.0, 3.0), (8.0, 0.0, 3.0), (-14.0, -35.0, 3.0), (8.0, -70.0, 3.0), (-6.0, -108.0, 4.0),
             (24.0, -132.0, 5.0), (40.0, -95.0, 3.0), (42.0, -35.0, 3.0), (40.0, 25.0, 3.0), (32.0, 75.0, 4.0), (10.0, 98.0, 5.0),
@@ -80,11 +81,11 @@ pub const ARENAS: [Arena; 9] = [
         ],
     },
     Arena {
-        id: "trefoil", name: "Dalton Trefoil", kind: "Island",
-        about: "Three loops like a clover leaf on Dalton Island. Always turning, never the same corner.",
-        center: Some([1850.0, -980.0]), circuit: true, open: true, radius: 3.5,
+        id: "trefoil", name: "Ocean Beach Trefoil", kind: "Coast",
+        about: "Three loops like a clover leaf, two on the sand and one out over the sea. Always turning.",
+        center: Some([2205.0, 632.0]), circuit: true, open: false, radius: 3.5,
         gates: &[
-            // Starts in the middle of the island: the eastern end is over the sea.
+            // The western half lies on the sand that Ocean Beach Slalom uses, known to be free. East of it is water.
             (-50.0, 0.0, 5.0), (-74.0, -43.0, 4.0), (-60.0, -104.0, 4.0), (0.0, -85.0, 4.0), (25.0, -43.0, 5.0), (74.0, -43.0, 4.0),
             (120.0, 0.0, 4.0), (74.0, 43.0, 4.0), (25.0, 43.0, 5.0), (0.0, 85.0, 4.0), (-60.0, 104.0, 4.0), (-74.0, 43.0, 4.0),
         ],
@@ -111,7 +112,7 @@ pub const ARENAS: [Arena; 9] = [
 ];
 
 pub const NAMES: [&str; 9] = [
-    "Ocean Beach Slalom", "Little Cuba Climb", "Downtown Rooftops", "Kalaga Crossover", "Buckskin Arrowhead", "Runway Drag", "Dalton Trefoil", "Moreau Sawmill Maze", "Around me: figure eight",
+    "Ocean Beach Slalom", "Little Cuba Climb", "Downtown Rooftops", "Kalaga Crossover", "Buckskin Arrowhead", "Runway Drag", "Ocean Beach Trefoil", "Moreau Sawmill Maze", "Around me: figure eight",
 ];
 /// What the gates look like: the game's own ring, or a shape FPVI draws.
 pub const GATES: [&str; 6] = ["Game", "Square", "Ring", "Hexagon", "Diamond", "Arch"];
@@ -272,7 +273,7 @@ pub fn launch_place(g: &Gate) -> [f32; 2] {
 /// The place to start through one gate, as measured.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Launch {
-    /// Solid ground above the water.
+    /// Solid ground above the water, and in the open.
     pub dry: bool,
     /// Nothing between it and the gate.
     pub clear: bool,

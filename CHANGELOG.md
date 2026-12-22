@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Dalton Trefoil starts in the middle of the island, no longer in the sea.
-- Courses in the open (beach, mountain, wetland, airport, island) look for a clear place first: the ground, trees, walls and water around are measured, and the course moves up to 150 m and turns until its way is free.
+- Dalton Trefoil is now Ocean Beach Trefoil: the island had the start in the sea or among trees, the beach is open.
+- Kalaga Crossover, Buckskin Arrowhead and Runway Drag look for a clear place first: the ground, trees, walls and water around are measured, and the course moves up to 150 m and turns until its way is free. Without open ground the drone starts in the air, on an unseen platform.
 - Every circuit now starts at a gate with dry, open ground before it, and where there is none the drone waits above the waves.
 - Kamikaze targets are picked at random: moving and parked cars, boats, trains and aircraft, from 40 to 700 m away.
 - The target marker is thicker and bigger, has a dark edge, and says what the target is and how far.

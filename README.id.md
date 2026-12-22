@@ -251,7 +251,7 @@ Semuanya berdiri di dunia game dan diam, juga dengan frame generation (DLSS). Bu
 | Kalaga Crossover | Gunung | Jam pasir melintasi lereng, titik tengahnya dilewati dua kali |
 | Buckskin Arrowhead | Rawa | Mata panah besar, rendah di atas rawa, dengan dua tikungan tajam |
 | Runway Drag | Kecepatan | Lintasan drag di bandara dengan satu chicane |
-| Dalton Trefoil | Pulau | Tiga putaran seperti daun semanggi di Dalton Island |
+| Ocean Beach Trefoil | Pantai | Tiga putaran seperti daun semanggi, dua di atas pasir dan satu di atas laut |
 | Moreau Sawmill Maze | Industri | Jarak pendek dan tikungan rapat, untuk drone kecil |
 | Around me: figure eight | Di mana saja | Angka delapan di tempat karakter berdiri |
 

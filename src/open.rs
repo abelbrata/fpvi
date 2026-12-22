@@ -56,10 +56,28 @@ impl Field {
         [self.corner[0] + (i % SIDE) as f32 * CELL, self.corner[1] + (i / SIDE) as f32 * CELL]
     }
 
+    /// All points, the ones in the middle first.
+    pub fn order() -> Vec<usize> {
+        let mid = (SIDE as i32 - 1) / 2;
+        let far = |i: &usize| ((i % SIDE) as i32 - mid).pow(2) + ((i / SIDE) as i32 - mid).pow(2);
+        let mut all: Vec<usize> = (0..SIDE * SIDE).collect();
+        all.sort_by_key(far);
+        all
+    }
+
     fn index(&self, p: [f32; 2]) -> Option<usize> {
         let (x, y) = (((p[0] - self.corner[0]) / CELL).round(), ((p[1] - self.corner[1]) / CELL).round());
         let ok = |v: f32| v >= 0.0 && v < SIDE as f32;
         (ok(x) && ok(y)).then(|| y as usize * SIDE + x as usize)
+    }
+
+    /// The points round point `i`, for lines from it. Every pair comes once.
+    pub fn around(i: usize) -> impl Iterator<Item = usize> {
+        let (x, y) = ((i % SIDE) as i32, (i / SIDE) as i32);
+        [(1, 0), (0, 1), (1, 1), (-1, 1), (2, 1), (1, 2), (-1, 2), (-2, 1)].into_iter().filter_map(move |(dx, dy)| {
+            let (x, y) = (x + dx, y + dy);
+            ((0..SIDE as i32).contains(&x) && (0..SIDE as i32).contains(&y)).then_some(y as usize * SIDE + x as usize)
+        })
     }
 
     /// How bad each point is for flying past: 0 free, 1 in the way. Water is free, but nothing to crash into gladly.
@@ -149,7 +167,7 @@ impl Field {
 mod tests {
     use super::*;
 
-    const C: [f32; 2] = [1850.0, -980.0];
+    const C: [f32; 2] = [0.0, 0.0];
 
     fn course() -> Vec<[f32; 2]> {
         crate::race::ARENAS.iter().find(|a| a.id == "trefoil").unwrap().gates.iter().map(|g| [g.0, g.1]).collect()

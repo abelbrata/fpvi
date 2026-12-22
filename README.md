@@ -253,7 +253,7 @@ All of them stand in the world and hold still, also with frame generation (DLSS)
 | Kalaga Crossover | Mountain | An hourglass across the slopes. You pass the middle twice, from both sides. |
 | Buckskin Arrowhead | Wetland | A huge arrowhead, low over the swamp. Two long straights and two very sharp corners. |
 | Runway Drag | Speed | A drag strip at the airport with a chicane to spoil it. Full throttle, then brake. |
-| Dalton Trefoil | Island | Three loops like a clover leaf on Dalton Island. Always turning, never the same corner. |
+| Ocean Beach Trefoil | Coast | Three loops like a clover leaf, two on the sand and one out over the sea. Always turning. |
 | Moreau Sawmill Maze | Industrial | Short legs and tight turns at the sawmill. Made for small drones. |
 | Around me: figure eight | Anywhere | A figure eight set up where your character stands. Works in any open place. |
 

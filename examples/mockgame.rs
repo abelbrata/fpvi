@@ -246,20 +246,26 @@ fn sea(m: &mut Mock, all: bool) {
     m.log().lines().filter(|l| l.contains("race:") && !l.contains("raised")).for_each(|l| println!("     {l}"));
 }
 
-/// Dalton Trefoil in the woods: it has to find the clearing.
-fn woods(m: &mut Mock) {
+/// Runway Drag in the woods: it has to find the clearing, or start in the air when there is none (`all`).
+fn woods(m: &mut Mock, all: bool) {
     m.combo(b'D');
     m.tap(b'E');
     m.tap(0x20);
     m.check("the race starts", m.until(25.0, || m.log().contains("launched at")));
     m.wait(0.5);
     let s = m.st();
-    let clear = |x: f32, y: f32| (x - 1750.0).abs() < 125.0 && (y + 870.0).abs() < 125.0;
-    m.check(&format!("the start is in the clearing: {:.0} {:.0}", s[0], s[1]), clear(s[0], s[1]));
+    let clear = |x: f32, y: f32| (x + 1650.0).abs() < 232.0 && (y + 450.0).abs() < 62.0;
     let log = m.log();
-    let gates = log.lines().find_map(|l| l.split_once("gates at [[")).map_or("", |g| g.1);
-    let gates: Vec<Vec<f32>> = gates.trim_end_matches(']').split("], [").map(|g| g.split(", ").filter_map(|v| v.parse().ok()).collect()).collect();
-    m.check("and so are all 12 gates", gates.len() == 12 && gates.iter().all(|g| clear(g[0], g[1])));
+    if all {
+        m.wait(2.0);
+        let t = m.st();
+        m.check(&format!("it starts in the air and waits there: {:.1}", t[2]), log.contains("so it starts in the air") && t[2] > 14.0 && (t[2] - s[2]).abs() < 0.1);
+    } else {
+        m.check(&format!("the start is in the clearing: {:.0} {:.0}", s[0], s[1]), clear(s[0], s[1]));
+        let gates = log.lines().find_map(|l| l.split_once("gates at [[")).map_or("", |g| g.1);
+        let gates: Vec<Vec<f32>> = gates.trim_end_matches(']').split("], [").map(|g| g.split(", ").filter_map(|v| v.parse().ok()).collect()).collect();
+        m.check("and so are all 11 gates", gates.len() == 11 && gates.iter().all(|g| clear(g[0], g[1])));
+    }
     log.lines().filter(|l| l.contains("race:")).for_each(|l| println!("     {l}"));
 }
 
@@ -377,7 +383,7 @@ fn main() {
     std::fs::create_dir_all(dir.join("FPVI")).unwrap();
     std::fs::copy(asi, dir.join("FPVI.asi")).unwrap();
     std::fs::copy(lib, dir.join("FPVI/libfpv.dll")).unwrap();
-    let arena = if part == "woods" { "trefoil" } else { "eight" };
+    let arena = if part == "woods" { "drag" } else { "eight" };
     let mode = if part == "turtle" { "acro" } else { "angle" };
     std::fs::write(dir.join("FPVI/fpvi.ini"), format!("flight.mode = {mode}\nradio.device = 15\naudio.enabled = 0\nrace.arena = {arena}\nrace.laps = 1\nupdate.mode = off\nview.analog = strong\nrace.gates = diamond\n")).unwrap();
     let hook = std::env::current_exe().unwrap().with_file_name("mockhook.dll");
@@ -394,7 +400,7 @@ fn main() {
         std::process::exit((m.bad.get() > 0) as i32);
     }
     if part == "woods" {
-        woods(&mut m);
+        woods(&mut m, std::env::var("MOCK_WOODS").is_ok_and(|w| w == "all"));
         println!("{} failed", m.bad.get());
         std::process::exit((m.bad.get() > 0) as i32);
     }

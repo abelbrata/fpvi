@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::marker::{self, Look};
-use crate::open::{self, Field, Spot};
+use crate::open::{Field, Spot};
 use crate::race::{self, Event, Race};
 use crate::strike::{self, Fuse, Hit};
 use std::sync::RwLock;
@@ -65,11 +65,27 @@ fn is_dry(solid: Option<f32>, water: Option<f32>) -> bool {
     water.is_none() && solid.is_some_and(|z| z > SEA + 0.4)
 }
 
+/// Can a drone take off from `p`? Nothing overhead, and no trunk, pole or wall within 14 m.
+fn roomy(h: &Hook, p: [f32; 3], ped: Entity) -> bool {
+    const FAR: f32 = 14.0;
+    let up = |z: f32| [p[0], p[1], p[2] + z];
+    nat::leaf_probe(h, up(40.0), up(1.0), ped).is_none()
+        && (0..40).all(|i| {
+            let (s, c) = (i as f32 * std::f32::consts::TAU / 40.0).sin_cos();
+            // The higher ones pass over a gentle slope.
+            [(1.2, 2.2), (3.0, 5.0)].iter().all(|&(a, b)| nat::leaf_probe(h, up(a), [p[0] + c * FAR, p[1] + s * FAR, p[2] + b], ped).is_none())
+        })
+}
+
 /// Measuring the surroundings of a course, point by point.
 struct Scan {
     field: Field,
-    /// The next point, over and over until all have ground.
+    /// From the middle outwards.
+    order: Vec<usize>,
+    /// The next point of the order, over and over until all have ground.
     i: usize,
+    /// Every point was tried at least once.
+    round: bool,
     /// Ground first, then what stands between the points.
     walls: bool,
     started: Instant,
@@ -78,8 +94,8 @@ struct Scan {
     leaves: usize,
 }
 
-/// Measuring takes this much of a frame.
-const SCAN_BUDGET: f32 = 0.005;
+/// Measuring takes this much of a frame, in seconds. The loading screen is up.
+const SCAN_BUDGET: f32 = 0.012;
 /// The rest of the surroundings may take this long to load after the middle.
 const SCAN_PATIENCE: f32 = 4.0;
 
@@ -97,11 +113,12 @@ impl Scan {
             return self.started.elapsed().as_secs_f32() > spawn::STREAM_TIMEOUT;
         }
         let n = self.field.spots.len();
-        let late = self.loaded.is_some_and(|l| l.elapsed().as_secs_f32() > SCAN_PATIENCE);
+        let late = self.round && self.loaded.is_some_and(|l| l.elapsed().as_secs_f32() > SCAN_PATIENCE);
         if !self.walls {
             for _ in 0..if late { 0 } else { n } {
-                let i = self.i;
-                self.i = (i + 1) % n;
+                let i = self.order[self.i];
+                self.i = (self.i + 1) % n;
+                self.round |= self.i == 0;
                 if self.field.spots[i].ground.is_none() {
                     let [x, y] = self.field.at(i);
                     let down = |leaves: bool| if leaves { nat::leaf_probe(h, [x, y, 900.0], [x, y, -60.0], ped) } else { nat::line_probe(h, [x, y, 900.0], [x, y, -60.0], ped) }.map(|g| g.end[2]);
@@ -122,14 +139,14 @@ impl Scan {
             }
             (self.walls, self.i) = (true, 0);
         }
-        // Trunks, poles and walls between a point and the next two.
+        // Trunks, poles and walls. The game hardly tells of leaves, so trees are known by their trunks.
         while self.i < n {
             let i = self.i;
             self.i += 1;
-            for j in [(i % open::SIDE + 1 < open::SIDE).then_some(i + 1), (i + open::SIDE < n).then_some(i + open::SIDE)].into_iter().flatten() {
+            for j in Field::around(i) {
                 let (a, b) = (self.field.at(i), self.field.at(j));
                 if let (Some(za), Some(zb)) = (self.field.spots[i].ground, self.field.spots[j].ground) {
-                    if nat::leaf_probe(h, [a[0], a[1], za + 2.5], [b[0], b[1], zb + 2.5], ped).is_some() {
+                    if nat::leaf_probe(h, [a[0], a[1], za + 1.8], [b[0], b[1], zb + 1.8], ped).is_some() {
                         self.field.spots[i].blocked = true;
                         self.field.spots[j].blocked = true;
                     }
@@ -246,7 +263,7 @@ impl Game {
             arena: n,
             // Heights still to be measured start as the wanted distance above the ground.
             pos: race::places(a, [p[0], p[1]]),
-            scan: a.center.filter(|_| a.open).map(|c| Scan { field: Field::new(c), i: 0, walls: false, started: Instant::now(), loaded: None, leaves: 0 }),
+            scan: a.center.filter(|_| a.open).map(|c| Scan { field: Field::new(c), order: Field::order(), i: 0, round: false, walls: false, started: Instant::now(), loaded: None, leaves: 0 }),
             i: 0,
             legs: false,
             launch: Vec::new(),
@@ -340,7 +357,7 @@ impl Game {
                 let (solid, water) = ground(x, y, g.pos[2] + 8.0);
                 let stand = solid.unwrap_or(-60.0);
                 s.launch.push(race::Launch {
-                    dry: is_dry(solid, water) && nat::leaf_probe(h, [x, y, stand + 40.0], [x, y, stand + 1.0], ped).is_none(),
+                    dry: is_dry(solid, water) && (!a.open || roomy(h, [x, y, stand], ped)),
                     clear: nat::leaf_probe(h, [x, y, stand + 1.0], g.pos, ped).is_none(),
                     climb: g.pos[2] - stand,
                 });
@@ -383,9 +400,13 @@ impl Game {
             }
             // Water does not carry a drone, and neither does ground that never loaded. Above the waves, then.
             let dry = is_dry(solid, water);
-            let stand = if dry { solid.unwrap_or(z) } else { water.or(solid).map_or(z, |w| w.max(SEA) + 1.5) };
+            let cramped = a.open && dry && !roomy(h, [x, y, solid.unwrap_or(z)], ped);
+            if cramped {
+                log!("race: no open ground to start from, so it starts in the air");
+            }
+            let stand = if cramped { z.max(solid.unwrap_or(z) + 12.0) } else if dry { solid.unwrap_or(z) } else { water.or(solid).map_or(z, |w| w.max(SEA) + 1.5) };
             log!("race: start on ground {solid:?}, water {water:?}");
-            set_pad((!dry).then_some([x, y, stand + 0.05, 1.5]));
+            set_pad((!dry || cramped).then_some([x, y, stand + 0.05, 1.5]));
             let heading = spawn::heading_of([g.pos[0] - x, g.pos[1] - y, 0.0]).unwrap_or(0.0);
             log!("race: {} ready, start {x:.0} {y:.0} {stand:.1}, gates at {:?}", a.name, gates.iter().map(|g| g.pos.map(|v| v.round() as i32)).collect::<Vec<_>>());
             return Some(Some((Point { pos: [x, y, stand + 0.05], heading }, gates)));
