@@ -262,7 +262,7 @@ Rekor tersimpan di `mods\FPVI\best-laps.txt`.
 
 Buka tab **KAMIKAZE** dan tekan **START KAMIKAZE**, di darat maupun di udara. **K** menghentikannya. Muatan aman sampai drone sudah arm 1 detik dan berjarak 10 m dari titik start
 (HUD berubah dari CHARGE SAFE menjadi CHARGE LIVE). Setelah itu drone meledak saat menabrak, saat **X** ditekan, atau saat switch **AUX3** dinyalakan.
-Ledakan terlihat dari luar, lalu drone baru siap di titik start. R melewati jeda itu.
+Ledakan terlihat dari luar, lalu drone baru siap di titik start dengan motor mati. Arm lagi untuk terbang: switch dimatikan lalu dinyalakan, atau gerakan stik. R melewati jeda itu.
 
 Dengan **Mark a target**, satu kendaraan di sekitar diberi bingkai merah dan jaraknya. Ledakan dalam 7 m darinya dihitung kena.
 Ledakannya memakai ledakan game sendiri: mobil dan orang di sekitarnya ikut kena, dan polisi bisa mengejar Anda.
@@ -346,7 +346,7 @@ mods\FPVI\fpv-data\       setelan Betaflight dan preset drone
 Butuh Rust (stable, target MSVC).
 
 ```powershell
-cargo test                                                    # 115 test: kalibrasi, arming, tombol, balapan, menu, tata letak
+cargo test                                                    # 116 test: kalibrasi, arming, tombol, balapan, menu, tata letak
 cargo build --release --lib                                   # hasil: target\release\fpvi.dll -> ganti nama jadi FPVI.asi
 cargo run --release --example fpvsmoke -- path\ke\libfpv.dll  # uji libfpv tanpa game
 cargo run --release --example rcmon                           # pantau axis dan tombol radio

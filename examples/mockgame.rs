@@ -233,7 +233,7 @@ fn turtle(m: &mut Mock) {
     m.tap(b'T');
     m.check("T does nothing to an upright drone", !m.sees("TURTLE MODE"));
     let mut down = false;
-    for _ in 0..5 {
+    for _ in 0..12 {
         m.arm();
         let hold = |m: &mut Mock, secs: f32, roll: f32, thr: f32| {
             let t = Instant::now();
@@ -242,17 +242,19 @@ fn turtle(m: &mut Mock) {
                 m.wait(0.01);
             }
         };
-        hold(m, 0.35, 0.0, 0.3);
+        // Only just off the ground: from higher up it tumbles and lands any way up.
+        let (z, t) = (m.st()[2], Instant::now());
+        while m.st()[2] < z + 0.7 && t.elapsed().as_secs_f32() < 2.0 {
+            hold(m, 0.01, 0.0, -0.1);
+        }
         let t = Instant::now();
         while m.st()[4].abs() < 2.7 && t.elapsed().as_secs_f32() < 1.0 {
             m.sticks([0.7, 0.0, -0.8, 0.0, 1.0, -1.0, -1.0, -1.0, 1.0, -1.0]);
             m.wait(0.004);
         }
-        for _ in 0..200 {
-            m.sticks([0.0, 0.0, -1.0, 0.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]);
-            m.wait(0.02);
-        }
-        down = m.sees("UPSIDE DOWN");
+        hold(m, 0.12, 0.0, -0.8); // stops the roll
+        m.sticks([0.0, 0.0, -1.0, 0.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0]);
+        down = m.until(4.0, || m.sees("UPSIDE DOWN"));
         if down { break; }
         m.tap(b'R');
         m.wait(0.3);

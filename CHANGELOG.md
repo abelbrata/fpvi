@@ -4,7 +4,7 @@
 
 - Fixed: Ctrl+Alt shortcuts did nothing while flying. Windows does not always report Ctrl and Alt to a mod during a flight, so FPVI now also follows the key events itself. New single keys work in flight too: M opens the menu, L lands.
 - Racing: nine arenas of its own on the beach, up over the city, across rooftops, in the mountains, over the swamp, at the airport, on an island, at a sawmill and wherever you stand. Square gates, laps, lap times and saved best laps. R goes back to the last gate, Ctrl+Alt+R starts over.
-- Kamikaze mode: the drone carries a charge that goes off on impact, with X or with AUX3. It marks a vehicle as the target, shows the blast from outside and gives you a new drone. Three blast sizes.
+- Kamikaze mode: the drone carries a charge that goes off on impact, with X or with AUX3. It marks a vehicle as the target, shows the blast from outside and gives you a new drone, which waits with its motors off until you arm it. Three blast sizes.
 - Chase and line of sight show the drone: the game's own race drone flies along. Far away, a tag says where it is.
 - Six gate shapes: the game's ring with an arrow, or square, ring, hexagon, diamond and arch. All are made of the game's own rings.
 - Analog goggles: grain, scan lines and interference over the FPV picture, light or strong (OPTIONS).

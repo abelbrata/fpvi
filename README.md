@@ -264,7 +264,7 @@ Best laps are kept in `mods\FPVI\best-laps.txt`.
 
 Open the **KAMIKAZE** tab and press **START KAMIKAZE**, on foot or in the air. **K** stops it. The charge is safe until the drone has been armed for 1 second and is 10 m from the start
 (the HUD changes from CHARGE SAFE to CHARGE LIVE). Then it goes off when you hit something, when you press **X**, or when you switch on **AUX3**.
-You see the blast from outside, and a new drone waits at the start. R skips the wait.
+You see the blast from outside, and a new drone waits at the start with its motors off. Arm it again to fly: switch off and on, or the stick gesture. R skips the wait.
 
 With **Mark a target** on, a vehicle nearby gets a red frame with its distance. An explosion within 7 m of it counts as a hit.
 The explosions are the game's own: they damage cars and people around them and can get the police after you.
@@ -348,7 +348,7 @@ mods\FPVI\fpv-data\       Betaflight settings and drone presets
 You need Rust (stable, MSVC target).
 
 ```powershell
-cargo test                                                    # 115 tests: calibration, arming, keys, races, menu, screen layout
+cargo test                                                    # 116 tests: calibration, arming, keys, races, menu, screen layout
 cargo build --release --lib                                   # result: target\release\fpvi.dll -> rename to FPVI.asi
 cargo run --release --example fpvsmoke -- path\to\libfpv.dll  # test libfpv without the game
 cargo run --release --example rcmon                           # watch the radio's axes and buttons

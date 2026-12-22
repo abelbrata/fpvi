@@ -126,6 +126,50 @@ fn main() {
                 println!("{} turtle: {:18} from {before:.2} in {took:.1} s, {end:?}, flies on={armed} z={:.1} {}", if ok { "ok  " } else { "FAIL" }, d.file, frame.position[2], frame.arming_text());
             }
         }
+        // A new drone after a blast: motors off although the arm switch is still on, until it was off.
+        let on = [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
+        let mut off = on;
+        off[4] = -1.0;
+        fly(&api, drone, &mut frame, 0.8, off);
+        fly(&api, drone, &mut frame, 0.4, on);
+        let before = frame.armed();
+        let mut t = fpvi::turtle::Turtle::default();
+        t.stop();
+        let mut guarded = |raw: [f32; 10], secs: f32, frame: &mut Frame| {
+            for _ in 0..(secs / 0.016) as usize {
+                let mut ch = raw;
+                t.apply(&mut ch, 1.0, 0.016);
+                fly(&api, drone, frame, 0.01, ch);
+            }
+        };
+        guarded(on, 1.0, &mut frame);
+        let waited = !frame.armed();
+        guarded(off, 0.3, &mut frame);
+        guarded(on, 0.5, &mut frame);
+        let ok = before && waited && frame.armed();
+        bad += !ok as u32;
+        println!("{} new drone: armed before={before}, waits={waited}, armed again={}", if ok { "ok  " } else { "FAIL" }, frame.armed());
+        // The same on the keyboard, where Enter switches.
+        fly(&api, drone, &mut frame, 0.3, off);
+        unsafe { (api.fpv_input_clear_channels)() };
+        let enter = |frame: &mut Frame| {
+            let tick = |frame: &mut Frame, secs: f32| {
+                let t = Instant::now();
+                while t.elapsed().as_secs_f32() < secs {
+                    std::thread::sleep(Duration::from_millis(10));
+                    unsafe { (api.fpv_drone_tick)(drone, 0.01, frame) };
+                }
+            };
+            unsafe { (api.fpv_input_key)(fpv::key::ENTER, 1) };
+            tick(frame, 0.06);
+            unsafe { (api.fpv_input_key)(fpv::key::ENTER, 0) };
+            tick(frame, 0.5);
+            frame.armed()
+        };
+        let keys = [enter(&mut frame), enter(&mut frame), enter(&mut frame), enter(&mut frame)];
+        let ok = keys == [true, false, true, false];
+        bad += !ok as u32;
+        println!("{} keyboard: Enter gives {keys:?}", if ok { "ok  " } else { "FAIL" });
         // The menu pauses the drone in the air: it must hang still, stay armed and fly on.
         let up = [0.0, 0.0, 0.1, 0.0, 1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
         unsafe {

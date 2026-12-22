@@ -140,6 +140,17 @@ mod tests {
     }
 
     #[test]
+    fn stopped_it_stays_disarmed_until_the_arm_switch_has_been_off() {
+        let mut t = Turtle::default();
+        t.stop();
+        assert_eq!(run(&mut t, RAW, 1.0, 5.0).0[4], -1.0);
+        let mut off = RAW;
+        (off[2], off[4]) = (-1.0, -1.0);
+        run(&mut t, off, 1.0, 0.1);
+        assert_eq!(run(&mut t, RAW, 1.0, 0.1).0, RAW);
+    }
+
+    #[test]
     fn stuck_it_tries_every_side_then_stops_disarmed() {
         let mut t = Turtle::default();
         t.start();

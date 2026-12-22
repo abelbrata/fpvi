@@ -309,6 +309,13 @@ pub fn forget_arming() {
     REARM.store(true, Ordering::Release);
 }
 
+/// Motors off, for a new drone after a blast: it stays disarmed until the arm switch has been off
+/// (or the sticks or Enter arm it again).
+pub fn disarm() {
+    DISARM.store(true, Ordering::Release);
+}
+
+static DISARM: AtomicBool = AtomicBool::new(false);
 static REARM: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
 static RADIO_THREAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
@@ -330,6 +337,7 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
             }
             arming.reset();
             flip = Default::default();
+            DISARM.store(false, Ordering::Relaxed);
             turtle::WANTED.store(false, Ordering::Relaxed);
             turtle::ACTIVE.store(false, Ordering::Relaxed);
             last = std::time::Instant::now();
@@ -339,6 +347,11 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
         if REARM.swap(false, Ordering::AcqRel) {
             arming.reset();
             flip = Default::default();
+        }
+        let disarm = DISARM.swap(false, Ordering::AcqRel);
+        if disarm {
+            arming.reset();
+            flip.stop();
         }
         if turtle::WANTED.swap(false, Ordering::Relaxed) {
             if flip.active() {
@@ -391,6 +404,12 @@ fn radio_loop(cfg: &Config, api: &'static Api) {
                 device = None;
                 last_scan = std::time::Instant::now();
             }
+            // The keyboard flies, and it flew armed: Enter turns that off.
+            None if disarm => unsafe {
+                (api.fpv_input_key)(crate::fpv::key::ENTER, 1);
+                std::thread::sleep(Duration::from_millis(60));
+                (api.fpv_input_key)(crate::fpv::key::ENTER, 0);
+            },
             // The keyboard flies: the flip takes the channels over and gives them back.
             None if flip.active() => {
                 let mut ch = [0.0, 0.0, -1.0, 0.0, -1.0, 1.0, -1.0, -1.0, -1.0, -1.0];
